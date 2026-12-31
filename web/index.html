@@ -1,0 +1,875 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>上下文手术台 · Context Surgeon</title>
+  <link rel="icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" href="/icon.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f1117;
+      --bg-panel: #151821;
+      --bg-card: #1b1f2b;
+      --bg-hover: #232838;
+      --bg-input: #10131b;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef1f7;
+      --text-2: #c5ccd9;
+      --muted: #8690a3;
+      --accent: #60a5fa;
+      --accent-soft: rgba(96, 165, 250, 0.14);
+      --accent-border: rgba(96, 165, 250, 0.36);
+      --orca: #a78bfa;
+      --orca-soft: rgba(167, 139, 250, 0.15);
+      --agy: #38bdf8;
+      --agy-soft: rgba(56, 189, 248, 0.15);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
+      --danger-border: rgba(248, 113, 113, 0.42);
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      --radius: 10px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f6fa;
+      --bg-panel: #ffffff;
+      --bg-card: #ffffff;
+      --bg-hover: #f1f4f9;
+      --bg-input: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-2: #334155;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --accent-border: rgba(37, 99, 235, 0.30);
+      --orca: #7c3aed;
+      --orca-soft: rgba(124, 58, 237, 0.10);
+      --agy: #0284c7;
+      --agy-soft: rgba(2, 132, 199, 0.10);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.10);
+      --warn: #d97706;
+      --warn-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.08);
+      --danger-border: rgba(220, 38, 38, 0.35);
+      --shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px;
+    }
+    .app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 54px 1fr; height: 100vh; }
+    header {
+      grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border); gap: 12px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+    .brand-icon {
+      width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+      background: linear-gradient(135deg, #6366f1, #0ea5e9); color: #fff; font-size: 15px;
+    }
+    .live-pills { display: flex; gap: 8px; align-items: center; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+      font-size: 11.5px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-2);
+    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .header-actions { display: flex; gap: 8px; align-items: center; }
+    button {
+      font-family: inherit; font-size: 12px; border-radius: 8px; cursor: pointer;
+      border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text);
+      padding: 6px 11px; transition: 0.14s ease; display: inline-flex; align-items: center; gap: 5px;
+    }
+    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+    button.danger { background: var(--danger); border-color: transparent; color: #fff; font-weight: 600; }
+    button.danger:hover:not(:disabled) { filter: brightness(1.08); }
+    button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
+    button.ghost:hover { color: var(--text); background: var(--bg-hover); }
+    button.sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+
+    /* Sidebar */
+    aside {
+      background: var(--bg-panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .side-controls { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg-input); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .tab { border: none; background: transparent; justify-content: center; padding: 5px 6px; font-size: 11.5px; color: var(--muted); border-radius: 6px; }
+    .tab.active { background: var(--bg-card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+    input[type="search"], input[type="text"], select {
+      width: 100%; background: var(--bg-input); color: var(--text); border: 1px solid var(--border-strong);
+      border-radius: 8px; padding: 6px 10px; font-size: 12px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus { border-color: var(--accent); }
+    .session-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+    .session-item {
+      padding: 9px 10px; border-radius: 9px; border: 1px solid transparent; cursor: pointer;
+      display: flex; flex-direction: column; gap: 4px; transition: 0.12s;
+    }
+    .session-item:hover { background: var(--bg-hover); }
+    .session-item.active { background: var(--accent-soft); border-color: var(--accent-border); }
+    .session-title { font-weight: 600; font-size: 12.5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .session-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
+    .badge {
+      padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
+    }
+    .badge.orca { background: var(--orca-soft); color: var(--orca); }
+    .badge.agy { background: var(--agy-soft); color: var(--agy); }
+    .badge.warn { background: var(--warn-soft); color: var(--warn); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+
+    /* Main */
+    main { display: flex; flex-direction: column; min-height: 0; position: relative; }
+    .session-header {
+      padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--bg-panel);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+    }
+    .sh-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .sh-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .sh-sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sh-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+    .banner {
+      margin: 10px 20px 0; padding: 10px 14px; border-radius: var(--radius);
+      border: 1px solid var(--warn); background: var(--warn-soft);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px;
+    }
+    .banner.error { border-color: var(--danger-border); background: var(--danger-soft); }
+    .banner.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+    .turns-wrap { flex: 1; overflow-y: auto; padding: 16px 20px 110px; display: flex; flex-direction: column; gap: 10px; }
+    .empty { margin: auto; text-align: center; color: var(--muted); line-height: 1.8; font-size: 13px; }
+    .turn-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: 0.16s ease;
+    }
+    .turn-card.safety { border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger); }
+    .turn-card.pruned {
+      opacity: 0.42; border-color: var(--danger-border); border-style: dashed;
+      background: var(--danger-soft);
+    }
+    .turn-card.anchor { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
+    .turn-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .turn-head-left { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+    .turn-idx { font-family: var(--mono); font-weight: 700; color: var(--text); }
+    .turn-actions { display: flex; gap: 6px; }
+    .turn-user {
+      padding: 8px 10px; border-radius: 7px; background: var(--bg-input); border: 1px solid var(--border);
+      white-space: pre-wrap; word-break: break-word; line-height: 1.5; max-height: 180px; overflow-y: auto;
+    }
+    .turn-assistant {
+      white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--text-2);
+      max-height: 220px; overflow-y: auto; padding-left: 2px;
+    }
+    details.think summary { cursor: pointer; font-size: 11px; color: var(--muted); user-select: none; }
+    details.think pre {
+      margin: 6px 0 0; padding: 8px; border-radius: 6px; background: var(--bg-input);
+      color: var(--muted); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; max-height: 160px; overflow-y: auto;
+    }
+    .think-zh {
+      margin: 6px 0 0; padding: 9px 11px; border-radius: 7px;
+      background: var(--bg-input); border: 1px solid var(--border);
+      color: var(--text-2); font-size: 12px; line-height: 1.6;
+      white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow-y: auto;
+    }
+    details.think-raw { margin-top: 6px; }
+    details.think-raw summary { cursor: pointer; font-size: 10.5px; color: var(--muted); user-select: none; }
+    mark.hl-safety {
+      background: rgba(248, 113, 113, 0.28);
+      color: #fecaca;
+      border-bottom: 2px solid var(--danger);
+      border-radius: 3px;
+      padding: 0 3px;
+      font-weight: 600;
+    }
+    html[data-theme="light"] mark.hl-safety {
+      background: rgba(220, 38, 38, 0.16);
+      color: #991b1b;
+    }
+    .safety-hits {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--danger-border);
+      background: var(--danger-soft);
+      box-shadow: inset 3px 0 0 var(--danger);
+    }
+    .safety-hits-title {
+      font-size: 11px; font-weight: 700; color: var(--danger);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .safety-hit-item {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 12px; line-height: 1.5; color: var(--text-2);
+    }
+    .safety-hit-item .badge { flex-shrink: 0; margin-top: 2px; }
+    .safety-hit-text {
+      white-space: pre-wrap; word-break: break-word; min-width: 0; flex: 1;
+    }
+
+    /* Sticky bottom action bar */
+    .action-bar {
+      position: absolute; bottom: 0; left: 0; right: 0; padding: 12px 20px;
+      background: var(--bg-panel); border-top: 1px solid var(--border-strong);
+      display: none; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
+      box-shadow: 0 -8px 24px rgba(0,0,0,0.22);
+    }
+    .action-bar.visible { display: flex; }
+    .ab-info { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+    .ab-sub { color: var(--muted); font-size: 11.5px; font-family: var(--mono); }
+    .ab-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    label.inline { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); cursor: pointer; }
+
+    /* Drawers / Modals */
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: none;
+      align-items: center; justify-content: center; z-index: 50; padding: 20px;
+    }
+    .backdrop.visible { display: flex; }
+    .modal {
+      width: min(680px, 96vw); max-height: 86vh; background: var(--bg-panel);
+      border: 1px solid var(--border-strong); border-radius: 14px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px;
+    }
+    .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .modal-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+    .snap-row {
+      padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
+      background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .log-box {
+      background: #0a0c10; color: #cbd5e1; border-radius: 8px; padding: 10px 12px;
+      font-family: var(--mono); font-size: 11.5px; line-height: 1.6; max-height: 260px; overflow-y: auto; white-space: pre-wrap;
+    }
+    .progress-phase { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .toast {
+      position: fixed; top: 64px; right: 20px; background: var(--bg-card); border: 1px solid var(--border-strong);
+      padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; z-index: 99; display: none;
+    }
+    .toast.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-icon">✂</div>
+        <span>上下文手术台 · Context Surgeon</span>
+      </div>
+      <div class="live-pills">
+        <span class="pill"><span class="dot" id="dotOrca"></span><span id="lblOrca">Orca 检测中</span></span>
+        <span class="pill"><span class="dot" id="lblAgyDot"></span><span id="lblAgy">Antigravity 检测中</span></span>
+      </div>
+      <div class="header-actions">
+        <button id="btnSnapshots">🗂 快照保险箱</button>
+        <button id="btnRefresh">↻ 刷新</button>
+        <button id="btnTheme">🌗 主题</button>
+      </div>
+    </header>
+
+    <aside>
+      <div class="side-controls">
+        <div class="tabs" id="sourceTabs">
+          <button class="tab active" data-src="all">全部</button>
+          <button class="tab" data-src="orca">Orca</button>
+          <button class="tab" data-src="antigravity">Antigravity</button>
+        </div>
+        <input type="search" id="searchInput" placeholder="搜标题 / 会话 ID / 工作区…" />
+      </div>
+      <div class="session-list" id="sessionList"></div>
+    </aside>
+
+    <main>
+      <div class="session-header" id="sessionHeader" style="display:none">
+        <div class="sh-left">
+          <div class="sh-title">
+            <span class="badge" id="shBadge"></span>
+            <span id="shTitle"></span>
+          </div>
+          <div class="sh-sub" id="shSub"></div>
+        </div>
+        <div class="sh-actions">
+          <button id="btnOnlySafety" class="sm">⚠ 仅看疑似拒答</button>
+          <button id="btnHealth" class="sm">🩺 体检</button>
+          <button id="btnMakeSnap" class="sm">📸 存快照</button>
+          <button id="btnSessionSnaps" class="sm">↺ 本会话快照</button>
+        </div>
+      </div>
+
+      <div id="healthBannerArea"></div>
+      <div class="turns-wrap" id="turnsWrap">
+        <div class="empty">← 从左侧挑一条 Orca 或 Antigravity 会话<br/>点任意一轮的「✂ 保留至此」或「🗑 切掉此轮及之后」，下方实时预览将切内容</div>
+      </div>
+
+      <div class="action-bar" id="actionBar">
+        <div class="ab-info">
+          <div id="abHeadline"><strong>准备截断</strong></div>
+          <div class="ab-sub" id="abDetail"></div>
+        </div>
+        <div class="ab-controls">
+          <select id="closeMode" style="width:auto">
+            <option value="auto">自动关停（超时强制结束）</option>
+            <option value="manual">等待手动退出后执行</option>
+          </select>
+          <label class="inline"><input type="checkbox" id="chkRestart" checked /> 完成后自动重启</label>
+          <label class="inline" id="lblSyncOrca"><input type="checkbox" id="chkSyncOrca" checked /> 同步 Orca 聊天流</label>
+          <button id="btnCancelCut" class="ghost">取消</button>
+          <button id="btnExecuteCut" class="danger">✂ 执行原地截断</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Snapshots Modal -->
+  <div class="backdrop" id="snapModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span id="snapModalTitle">🗂 时光机快照保险箱</span>
+        <button class="ghost sm" id="closeSnapModal">✕</button>
+      </div>
+      <div class="modal-body" id="snapModalBody"></div>
+    </div>
+  </div>
+
+  <!-- Health Modal -->
+  <div class="backdrop" id="healthModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>🩺 会话健康体检</span>
+        <button class="ghost sm" id="closeHealthModal">✕</button>
+      </div>
+      <div class="modal-body" id="healthModalBody"></div>
+      <div class="modal-foot">
+        <button id="btnCleanZombies" class="danger" style="display:none">🧹 一键除尸并重建分片</button>
+        <button id="closeHealthModal2">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Job Progress Modal -->
+  <div class="backdrop" id="jobModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>⚙ 离线手术实时进度</span>
+        <button class="ghost sm" id="closeJobModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="progress-phase" id="jobPhase">等待中…</div>
+        <div class="log-box" id="jobLogs"></div>
+      </div>
+      <div class="modal-foot">
+        <button id="closeJobModal2" class="primary">完成 / 关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (() => {
+      const $ = s => document.querySelector(s);
+      let allSessions = [];
+      let liveInfo = {};
+      let srcFilter = 'all';
+      let currentKey = '';
+      let currentData = null;
+      let onlySafety = false;
+      let selectedKeepStep = null;
+      let currentPreview = null;
+      let jobTimer = null;
+      let loadedUiVersion = '';
+
+      function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+      }
+      function fmtBytes(n) {
+        n = Number(n) || 0;
+        if (n < 1024) return n + ' B';
+        if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+        return (n / 1048576).toFixed(1) + ' MB';
+      }
+      function toast(msg, ms = 2600) {
+        const el = $('#toast');
+        el.textContent = msg;
+        el.classList.add('visible');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.remove('visible'), ms);
+      }
+
+      async function api(url, opts) {
+        const r = await fetch(url, opts);
+        const data = await r.json();
+        if (!r.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + r.status));
+        return data;
+      }
+
+      function renderLive() {
+        $('#dotOrca').classList.toggle('on', Boolean(liveInfo.orca));
+        $('#lblOrca').textContent = liveInfo.orca ? `Orca 运行中 (${liveInfo.orca_count})` : 'Orca 已退出';
+        $('#lblAgyDot').classList.toggle('on', Boolean(liveInfo.antigravity));
+        $('#lblAgy').textContent = liveInfo.antigravity ? `Antigravity 运行中 (${liveInfo.antigravity_count})` : 'Antigravity 已退出';
+      }
+
+      function renderSessions() {
+        const q = $('#searchInput').value.trim().toLowerCase();
+        const filtered = allSessions.filter(s => {
+          if (srcFilter !== 'all' && s.source !== srcFilter) return false;
+          if (!q) return true;
+          return `${s.title} ${s.conv_id} ${s.orca_session_id} ${s.workspace}`.toLowerCase().includes(q);
+        });
+        const list = $('#sessionList');
+        if (!filtered.length) {
+          list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted)">没有匹配的会话</div>';
+          return;
+        }
+        list.innerHTML = filtered.map(s => {
+          const active = s.key === currentKey ? 'active' : '';
+          const badgeCls = s.source === 'orca' ? 'orca' : 'agy';
+          const badgeTxt = s.source === 'orca' ? 'Orca' : 'AGY';
+          return `<div class="session-item ${active}" data-key="${esc(s.key)}">
+            <div class="session-title" title="${esc(s.title)}">${esc(s.title)}</div>
+            <div class="session-meta">
+              <span class="badge ${badgeCls}">${badgeTxt}</span>
+              <span>${s.step_count} 步</span>
+              <span>${fmtBytes(s.db_size)}</span>
+              <span>${esc((s.last_modified || '').slice(5, 16))}</span>
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      function renderHealthBanner(health) {
+        const area = $('#healthBannerArea');
+        if (!health || health.ok) { area.innerHTML = ''; return; }
+        const first = health.issues[0]?.message || '检测到异常';
+        const btn = health.can_auto_clean_zombies
+          ? `<button class="danger sm" id="bannerCleanBtn">🧹 一键除尸并重建分片</button>`
+          : `<button class="sm" id="bannerDetailBtn">查看详情</button>`;
+        area.innerHTML = `<div class="banner error">
+          <span>⚠ 健康提醒：${esc(first)}${health.issues.length > 1 ? `（共 ${health.issues.length} 项）` : ''}</span>
+          ${btn}
+        </div>`;
+        const cb = $('#bannerCleanBtn');
+        if (cb) cb.onclick = () => launchCleanZombies();
+        const db = $('#bannerDetailBtn');
+        if (db) db.onclick = () => openHealthModal();
+      }
+
+      function renderHighlighted(text, spans) {
+        const src = String(text ?? '');
+        if (!Array.isArray(spans) || !spans.length) return esc(src);
+        const sorted = spans
+          .filter(sp => Array.isArray(sp) && sp.length >= 2)
+          .map(sp => [Number(sp[0]), Number(sp[1]), String(sp[2] ?? '')])
+          .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s && e <= src.length)
+          .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+        let cursor = 0;
+        let out = '';
+        for (const [s, e, label] of sorted) {
+          if (s < cursor) continue;
+          out += esc(src.slice(cursor, s));
+          out += `<mark class="hl-safety" title="命中：${esc(label)}">${esc(src.slice(s, e))}</mark>`;
+          cursor = e;
+        }
+        out += esc(src.slice(cursor));
+        return out;
+      }
+
+      function renderTurns() {
+        const wrap = $('#turnsWrap');
+        if (!currentData) return;
+        const turns = currentData.timeline?.turns || [];
+        if (!turns.length) {
+          wrap.innerHTML = '<div class="empty">该会话暂无可展示的回合</div>';
+          return;
+        }
+        const shown = onlySafety ? turns.filter(t => t.safety_suspect) : turns;
+        if (!shown.length) {
+          wrap.innerHTML = '<div class="empty">太棒了，没扫到疑似 safety 拒答回合 🎉</div>';
+          return;
+        }
+        const maxStep = currentData.session.max_step_idx;
+        wrap.innerHTML = shown.map(t => {
+          const isAnchor = selectedKeepStep !== null && t.last_step_idx === selectedKeepStep;
+          const isPruned = selectedKeepStep !== null && t.user_step_idx > selectedKeepStep;
+          const cls = ['turn-card'];
+          if (t.safety_suspect) cls.push('safety');
+          if (isAnchor) cls.push('anchor');
+          if (isPruned) cls.push('pruned');
+
+          const canKeepHere = t.last_step_idx < maxStep;
+          const canCutFromHere = t.user_step_idx > 0;
+          const prevStepForCut = t.user_step_idx - 1;
+
+          const snippets = Array.isArray(t.safety_snippets) ? t.safety_snippets : [];
+          const hasThinkHit = snippets.some(sn => sn.where === 'thinking');
+          const snippetsHtml = snippets.length ? `<div class="safety-hits">
+              <div class="safety-hits-title">🔍 命中关键词段落（${t.safety_hit_count || snippets.length} 处）</div>
+              ${snippets.map(sn => `<div class="safety-hit-item">
+                <span class="badge ${sn.where === 'thinking' ? 'warn' : 'danger'}">${esc(sn.where_label || (sn.where === 'thinking' ? '思维链' : '回复'))}</span>
+                <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans)}</div>
+              </div>`).join('')}
+            </div>` : '';
+
+          const hasThinkRaw = Boolean(t.thinking_preview);
+          const hasThinkZh = Boolean(t.thinking_zh);
+          const zhSrcLabel = t.thinking_zh_source === 'hook' ? 'Hook' : '快译缓存';
+          const thinkSummary = hasThinkZh
+            ? `💭 思考摘要（中译 · ${zhSrcLabel}${hasThinkHit ? ' · 含命中关键词' : ''}）`
+            : (hasThinkHit ? '思维链摘要（含命中关键词）' : '思维链摘要');
+          const thinkHtml = (hasThinkZh || hasThinkRaw)
+            ? `<details class="think"><summary>${thinkSummary}</summary>${
+                hasThinkZh
+                  ? `<div class="think-zh">${renderHighlighted(t.thinking_zh, t.thinking_zh_highlight_spans)}</div>${
+                      hasThinkRaw
+                        ? `<details class="think-raw"><summary>查看英文原文</summary><pre>${renderHighlighted(t.thinking_preview, t.thinking_highlight_spans)}</pre></details>`
+                        : ''
+                    }`
+                  : `<pre>${renderHighlighted(t.thinking_preview, t.thinking_highlight_spans)}</pre>`
+              }</details>`
+            : '';
+
+          return `<div class="${cls.join(' ')}" data-turn="${t.turn_index}">
+            <div class="turn-head">
+              <div class="turn-head-left">
+                <span class="turn-idx">#${t.turn_index}</span>
+                <span>step ${t.user_step_idx}..${t.last_step_idx}</span>
+                <span>${esc(t.created_at)}</span>
+                ${t.tool_count ? `<span class="badge">${t.tool_count} 工具</span>` : ''}
+                ${t.safety_suspect ? `<span class="badge danger">⚠ ${esc(t.safety_reason)}</span>` : ''}
+                ${isAnchor ? `<span class="badge ok">保留至此</span>` : ''}
+                ${isPruned ? `<span class="badge danger">将被切掉</span>` : ''}
+              </div>
+              <div class="turn-actions">
+                ${canCutFromHere ? `<button class="sm" data-cut="${prevStepForCut}">🗑 切掉此轮及之后</button>` : ''}
+                ${canKeepHere ? `<button class="sm" data-cut="${t.last_step_idx}">✂ 保留到此轮</button>` : ''}
+              </div>
+            </div>
+            <div class="turn-user">${esc(t.user_text || '[空消息 / 图片]')}</div>
+            ${snippetsHtml}
+            ${thinkHtml}
+            ${t.assistant_text ? `<div class="turn-assistant">${renderHighlighted(t.assistant_text, t.assistant_highlight_spans)}</div>` : `<div style="color:var(--muted);font-size:11.5px">（本轮无最终回复文本）</div>`}
+          </div>`;
+        }).join('');
+      }
+
+      async function loadSessions() {
+        try {
+          const data = await api('/api/sessions');
+          allSessions = data.sessions || [];
+          liveInfo = data.live || {};
+          renderLive();
+          renderSessions();
+        } catch (e) {
+          toast('读取会话列表失败：' + e.message, 4000);
+        }
+      }
+
+      async function selectSession(key) {
+        currentKey = key;
+        selectedKeepStep = null;
+        currentPreview = null;
+        $('#actionBar').classList.remove('visible');
+        renderSessions();
+        $('#turnsWrap').innerHTML = '<div class="empty">正在只读解析会话时间线…</div>';
+        try {
+          const data = await api('/api/session?key=' + encodeURIComponent(key));
+          currentData = data;
+          const s = data.session;
+          $('#sessionHeader').style.display = 'flex';
+          $('#shBadge').className = 'badge ' + (s.source === 'orca' ? 'orca' : 'agy');
+          $('#shBadge').textContent = s.source === 'orca' ? 'Orca' : 'Antigravity';
+          $('#shTitle').textContent = s.title;
+          $('#shSub').textContent = `${s.conv_id} · ${s.step_count} 步 · ${s.workspace || '无工作区'}`;
+          $('#lblSyncOrca').style.display = s.source === 'orca' ? 'inline-flex' : 'none';
+          renderHealthBanner(data.health);
+          renderTurns();
+          // Scroll to bottom by default for recent turns (especially safety!)
+          const wrap = $('#turnsWrap');
+          setTimeout(() => { wrap.scrollTop = wrap.scrollHeight; }, 30);
+        } catch (e) {
+          $('#turnsWrap').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`;
+        }
+      }
+
+      async function selectCutPoint(keepMaxStep) {
+        if (!currentData) return;
+        selectedKeepStep = keepMaxStep;
+        renderTurns();
+        $('#actionBar').classList.add('visible');
+        $('#abHeadline').innerHTML = `<strong>正在计算截断影响（保留至 step ${keepMaxStep}）…</strong>`;
+        $('#abDetail').textContent = '';
+        $('#btnExecuteCut').disabled = true;
+        try {
+          const syncOrca = $('#chkSyncOrca').checked;
+          const res = await api('/api/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: currentKey, keep_max_step: keepMaxStep, sync_orca: syncOrca }),
+          });
+          currentPreview = res.preview;
+          const p = currentPreview;
+          $('#abHeadline').innerHTML = `<strong>保留 step 0..${p.keep_max_step}（${p.keep_step_count} 步）· 将切除 ${p.delete_steps} 步</strong>`;
+          const parts = [
+            `gen_metadata -${p.delete_gen_metadata}`,
+            `executor_metadata -${p.delete_executor_metadata}`,
+            p.delete_fts_rows ? `FTS -${p.delete_fts_rows}` : '',
+            p.delete_chapters ? `章节 -${p.delete_chapters}` : '',
+            p.orphan_step_dirs?.length ? `step目录 -${p.orphan_step_dirs.length}` : '',
+            p.orca?.found ? `Orca 聊天项 -${p.orca.delete_items}` : '',
+          ].filter(Boolean);
+          $('#abDetail').textContent = parts.join(' · ') + ' · 动刀前自动存完整快照 + 重建 100KB 分片';
+          $('#btnExecuteCut').disabled = false;
+        } catch (e) {
+          $('#abHeadline').innerHTML = `<strong style="color:var(--danger)">预览失败</strong>`;
+          $('#abDetail').textContent = e.message;
+        }
+      }
+
+      async function startJob(payload) {
+        try {
+          const res = await api('/api/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          openJobModal(res.job_id);
+        } catch (e) {
+          toast('启动任务失败：' + e.message, 4000);
+        }
+      }
+
+      function openJobModal(jobId) {
+        $('#jobModal').classList.add('visible');
+        clearInterval(jobTimer);
+        const poll = async () => {
+          try {
+            const st = await api('/api/job?id=' + encodeURIComponent(jobId));
+            const phaseMap = {
+              queued: '⏳ 准备中',
+              stopping: '🛑 正在优雅关闭目标进程',
+              waiting_manual_exit: '⏸ 等待手动完全退出目标软件…',
+              backing_up: '📸 正在保存静止态完整快照',
+              executing: '✂ 正在执行操作与校验',
+              restarting: '🔄 正在重新拉起软件',
+              done: '✅ 手术完成，全部校验通过！',
+              error: '❌ 操作中止，请检查数据和备份',
+            };
+            $('#jobPhase').textContent = phaseMap[st.phase] || st.phase;
+            const logBox = $('#jobLogs');
+            logBox.textContent = (st.logs || []).join('\n');
+            logBox.scrollTop = logBox.scrollHeight;
+            if (st.phase === 'done' || st.phase === 'error') {
+              clearInterval(jobTimer);
+              loadSessions();
+              if (currentKey && st.phase === 'done') selectSession(currentKey);
+            }
+          } catch (e) {
+            $('#jobLogs').textContent += '\n[轮询失败] ' + e.message;
+          }
+        };
+        poll();
+        jobTimer = setInterval(poll, 700);
+      }
+
+      async function launchCleanZombies() {
+        if (!currentKey) return;
+        const closeMode = $('#closeMode').value || 'auto';
+        const autoRestart = $('#chkRestart').checked;
+        await startJob({
+          action: 'clean_zombies',
+          key: currentKey,
+          close_mode: closeMode,
+          auto_restart: autoRestart,
+        });
+      }
+
+      async function openSnapshotsModal(filterKey = '') {
+        $('#snapModalTitle').textContent = filterKey ? '↺ 本会话历史快照' : '🗂 全部快照保险箱';
+        $('#snapModalBody').innerHTML = '<div style="color:var(--muted)">读取中…</div>';
+        $('#snapModal').classList.add('visible');
+        try {
+          const url = '/api/snapshots' + (filterKey ? '?key=' + encodeURIComponent(filterKey) : '');
+          const data = await api(url);
+          const list = data.snapshots || [];
+          if (!list.length) {
+            $('#snapModalBody').innerHTML = '<div style="color:var(--muted);padding:16px;text-align:center">暂无快照。每次截断前都会自动留档，也可点击「📸 存快照」手动存档。</div>';
+            return;
+          }
+          $('#snapModalBody').innerHTML = list.map(sn => `
+            <div class="snap-row">
+              <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+                <div style="font-weight:600;display:flex;gap:6px;align-items:center">
+                  <span class="badge ${sn.source === 'orca' ? 'orca' : 'agy'}">${sn.source === 'orca' ? 'Orca' : 'AGY'}</span>
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sn.title || sn.conv_id)}</span>
+                </div>
+                <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">
+                  ${esc(sn.created_at)} · ${esc(sn.label)} · ${sn.file_count} 文件 · ${fmtBytes(sn.total_size)}
+                </div>
+              </div>
+              <button class="sm primary" data-restore="${esc(sn.dir)}" data-src="${esc(sn.source)}">↺ 时光倒流</button>
+            </div>
+          `).join('');
+          $('#snapModalBody').querySelectorAll('button[data-restore]').forEach(btn => {
+            btn.onclick = () => {
+              if (!confirm('恢复会覆盖快照中的共享数据库，其他会话的新内容也可能丢失。恢复前不会另存快照。请先保存工作、退出相关应用并独立备份当前数据。确认恢复这份可信的本机快照？')) return;
+              $('#snapModal').classList.remove('visible');
+              startJob({
+                action: 'restore_snapshot',
+                snapshot_dir: btn.dataset.restore,
+                close_mode: $('#closeMode').value || 'auto',
+                auto_restart: $('#chkRestart').checked,
+              });
+            };
+          });
+        } catch (e) {
+          $('#snapModalBody').innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`;
+        }
+      }
+
+      function openHealthModal() {
+        if (!currentData) return;
+        const h = currentData.health;
+        const body = $('#healthModalBody');
+        const rows = [];
+        if (h.ok) {
+          rows.push(`<div class="banner ok" style="margin:0"><span>✅ 全部通过：底库步数、metadata 索引、transcript 与 100KB 分片完全一致。</span></div>`);
+        } else {
+          for (const it of h.issues) {
+            rows.push(`<div class="banner ${it.level === 'error' ? 'error' : ''}" style="margin:0"><span>${it.level === 'error' ? '❌' : '⚠'} ${esc(it.message)}</span></div>`);
+          }
+        }
+        rows.push(`<pre class="log-box" style="max-height:220px">${esc(JSON.stringify(h.stats, null, 2))}</pre>`);
+        body.innerHTML = rows.join('');
+        $('#btnCleanZombies').style.display = h.can_auto_clean_zombies ? 'inline-flex' : 'none';
+        $('#healthModal').classList.add('visible');
+      }
+
+      // Wire events
+      $('#sourceTabs').onclick = e => {
+        const b = e.target.closest('button[data-src]');
+        if (!b) return;
+        srcFilter = b.dataset.src;
+        $('#sourceTabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === b));
+        renderSessions();
+      };
+      $('#searchInput').oninput = renderSessions;
+      $('#sessionList').onclick = e => {
+        const item = e.target.closest('.session-item');
+        if (item) selectSession(item.dataset.key);
+      };
+      $('#turnsWrap').onclick = e => {
+        const btn = e.target.closest('button[data-cut]');
+        if (btn) selectCutPoint(Number(btn.dataset.cut));
+      };
+      $('#chkSyncOrca').onchange = () => { if (selectedKeepStep !== null) selectCutPoint(selectedKeepStep); };
+      $('#btnCancelCut').onclick = () => {
+        selectedKeepStep = null; currentPreview = null;
+        $('#actionBar').classList.remove('visible');
+        renderTurns();
+      };
+      $('#btnExecuteCut').onclick = () => {
+        if (selectedKeepStep === null || !currentPreview) return;
+        const msg = `确认将「${currentData.session.title}」原地截断至 step ${selectedKeepStep}（切除 ${currentPreview.delete_steps} 步）？\n\n截断前会自动存快照。请先保存工作并独立备份，自动关停超时会强制结束进程。`;
+        if (!confirm(msg)) return;
+        startJob({
+          action: 'truncate',
+          key: currentKey,
+          keep_max_step: selectedKeepStep,
+          sync_orca: $('#chkSyncOrca').checked,
+          close_mode: $('#closeMode').value,
+          auto_restart: $('#chkRestart').checked,
+        });
+      };
+      $('#btnRefresh').onclick = async () => {
+        try {
+          const ping = await api('/api/ping');
+          if (loadedUiVersion && ping.ui_version && ping.ui_version !== loadedUiVersion) {
+            const url = new URL(location.href);
+            if (currentKey) url.searchParams.set('key', currentKey);
+            history.replaceState(null, '', url.toString());
+            location.reload();
+            return;
+          }
+          if (!loadedUiVersion && ping.ui_version) loadedUiVersion = ping.ui_version;
+        } catch {}
+        await loadSessions();
+        if (currentKey) await selectSession(currentKey);
+        toast('已刷新');
+      };
+      $('#btnTheme').onclick = () => {
+        const html = document.documentElement;
+        html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+      };
+      $('#btnOnlySafety').onclick = () => {
+        onlySafety = !onlySafety;
+        $('#btnOnlySafety').classList.toggle('primary', onlySafety);
+        renderTurns();
+      };
+      $('#btnHealth').onclick = openHealthModal;
+      $('#btnSnapshots').onclick = () => openSnapshotsModal('');
+      $('#btnSessionSnaps').onclick = () => openSnapshotsModal(currentKey);
+      $('#btnMakeSnap').onclick = async () => {
+        const label = prompt('给这份快照起个好认的名字（可留空）：', 'manual');
+        if (label === null) return;
+        try {
+          await api('/api/snapshot/create', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key: currentKey, label: label || 'manual' }),
+          });
+          toast('快照已存入保险箱！');
+        } catch (e) { toast('存快照失败：' + e.message, 4000); }
+      };
+      $('#btnCleanZombies').onclick = () => { $('#healthModal').classList.remove('visible'); launchCleanZombies(); };
+      $('#closeSnapModal').onclick = () => $('#snapModal').classList.remove('visible');
+      $('#closeHealthModal').onclick = () => $('#healthModal').classList.remove('visible');
+      $('#closeHealthModal2').onclick = () => $('#healthModal').classList.remove('visible');
+      $('#closeJobModal').onclick = () => $('#jobModal').classList.remove('visible');
+      $('#closeJobModal2').onclick = () => $('#jobModal').classList.remove('visible');
+
+      // Initial boot + URL query params (?key=...&job=...)
+      (async () => {
+        try {
+          const ping = await api('/api/ping');
+          loadedUiVersion = ping.ui_version || '';
+        } catch {}
+        const qs = new URLSearchParams(location.search);
+        const initKey = qs.get('key');
+        const initJob = qs.get('job');
+        await loadSessions();
+        if (initKey) await selectSession(initKey);
+        if (initJob) openJobModal(initJob);
+      })();
+      setInterval(async () => {
+        try {
+          const d = await api('/api/sessions');
+          liveInfo = d.live || {};
+          renderLive();
+        } catch {}
+      }, 6000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "id": "context-surgeon",
+  "publisher": "tjmowang",
+  "name": "上下文手术台",
+  "version": "0.1.0",
+  "description": "真·原地截断 Orca 与独立版 Antigravity 会话（保留原会话 ID 与前文热上下文，同步清理 100KB chunks 分片、FTS 与 Orca 聊天流，自带时光机快照与僵尸体检）。",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "main.mjs",
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" },
+    { "kind": "notifications:show" }
+  ],
+  "contributes": {
+    "panels": [
+      {
+        "id": "context-surgeon-panel",
+        "title": "上下文手术台",
+        "icon": "wrench",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ],
+    "commands": [
+      {
+        "id": "contextSurgeon.openWebConsole",
+        "title": "上下文手术台：打开完整网页版",
+        "when": "global"
+      }
+    ],
+    "events": [
+      { "on": "agent.status.changed" },
+      { "on": "workspace.changed" }
+    ]
+  }
+}

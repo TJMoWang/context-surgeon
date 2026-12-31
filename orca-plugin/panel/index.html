@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>上下文手术台</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #ffffff;
+      --bg-sub: #f6f7fa;
+      --bg-card: #ffffff;
+      --bg-hover: #eef1f6;
+      --border: #e4e7ee;
+      --border-strong: #cdd3df;
+      --text: #18181b;
+      --text-2: #3f3f46;
+      --muted: #667085;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.10);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.09);
+      --danger-border: rgba(220, 38, 38, 0.35);
+      --orca: #7c3aed;
+      --orca-soft: rgba(124, 58, 237, 0.10);
+      --agy: #0284c7;
+      --agy-soft: rgba(2, 132, 199, 0.10);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --bg: #14151a;
+        --bg-sub: #1a1c24;
+        --bg-card: #1e212b;
+        --bg-hover: #262a37;
+        --border: rgba(255, 255, 255, 0.09);
+        --border-strong: rgba(255, 255, 255, 0.18);
+        --text: #eceff5;
+        --text-2: #c5cbd8;
+        --muted: #8b94a7;
+        --accent: #60a5fa;
+        --accent-soft: rgba(96, 165, 250, 0.14);
+        --ok: #34d399;
+        --ok-soft: rgba(52, 211, 153, 0.14);
+        --danger: #f87171;
+        --danger-soft: rgba(248, 113, 113, 0.12);
+        --danger-border: rgba(248, 113, 113, 0.40);
+        --orca: #a78bfa;
+        --orca-soft: rgba(167, 139, 250, 0.15);
+        --agy: #38bdf8;
+        --agy-soft: rgba(56, 189, 248, 0.15);
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text); font-family: var(--font); font-size: 12.5px;
+    }
+    .shell { display: flex; flex-direction: column; height: 100vh; }
+    .topbar {
+      padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--bg-sub);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    button {
+      font-family: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text);
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
+    button.danger { background: var(--danger); border-color: transparent; color: #fff; font-weight: 600; }
+    select {
+      width: 100%; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border-strong);
+      background: var(--bg-card); color: var(--text); font-size: 12px; font-family: inherit;
+    }
+    .badge { padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+    .badge.orca { background: var(--orca-soft); color: var(--orca); }
+    .badge.agy { background: var(--agy-soft); color: var(--agy); }
+    .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .banner {
+      margin: 8px 10px 0; padding: 8px 10px; border-radius: 8px; font-size: 11.5px;
+      border: 1px solid var(--danger-border); background: var(--danger-soft);
+      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    }
+    .list { flex: 1; overflow-y: auto; padding: 8px 10px 100px; display: flex; flex-direction: column; gap: 8px; }
+    .turn {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px;
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+    }
+    .turn.safety { border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger); }
+    .turn.anchor { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
+    .turn.pruned { opacity: 0.42; border-style: dashed; border-color: var(--danger-border); background: var(--danger-soft); }
+    .turn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 10.5px; color: var(--muted); }
+    .turn-u {
+      background: var(--bg-sub); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap;
+      word-break: break-word; max-height: 96px; overflow-y: auto; line-height: 1.4;
+    }
+    .turn-a {
+      color: var(--text-2); white-space: pre-wrap; word-break: break-word;
+      max-height: 96px; overflow-y: auto; line-height: 1.45; font-size: 12px;
+    }
+    mark.hl-safety {
+      background: rgba(220, 38, 38, 0.16);
+      color: #991b1b;
+      border-bottom: 2px solid var(--danger);
+      border-radius: 3px;
+      padding: 0 2px;
+      font-weight: 600;
+    }
+    @media (prefers-color-scheme: dark) {
+      mark.hl-safety {
+        background: rgba(248, 113, 113, 0.28);
+        color: #fecaca;
+      }
+    }
+    .safety-hits {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 6px 8px; border-radius: 7px;
+      border: 1px solid var(--danger-border);
+      background: var(--danger-soft);
+      box-shadow: inset 3px 0 0 var(--danger);
+    }
+    .safety-hits-title { font-size: 10.5px; font-weight: 700; color: var(--danger); }
+    .safety-hit-item {
+      display: flex; align-items: flex-start; gap: 5px;
+      font-size: 11px; line-height: 1.4; color: var(--text-2);
+    }
+    .safety-hit-item .badge { flex-shrink: 0; margin-top: 1px; }
+    .safety-hit-text { white-space: pre-wrap; word-break: break-word; min-width: 0; flex: 1; }
+    details.think summary { cursor: pointer; font-size: 10.5px; color: var(--muted); user-select: none; }
+    .think-zh {
+      margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--bg-sub);
+      border: 1px solid var(--border); color: var(--text-2); font-size: 11px;
+      line-height: 1.5; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow-y: auto;
+    }
+    details.think pre {
+      margin: 4px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--bg-sub);
+      color: var(--muted); font-family: var(--mono); font-size: 10.5px; white-space: pre-wrap; max-height: 120px; overflow-y: auto;
+    }
+    .empty { margin: auto; text-align: center; color: var(--muted); padding: 20px; line-height: 1.6; }
+    .footer {
+      position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 10px;
+      border-top: 1px solid var(--border-strong); background: var(--bg-sub);
+      display: none; flex-direction: column; gap: 6px;
+    }
+    .footer.visible { display: flex; }
+    .foot-info { font-size: 11.5px; font-weight: 600; }
+    .foot-sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+    .toast {
+      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px;
+      padding: 6px 12px; font-size: 11.5px; display: none; box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    }
+    .toast.visible { display: block; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="row">
+        <div class="title">✂ 上下文手术台</div>
+        <div style="display:flex;gap:4px">
+          <button id="btnSnap" title="手动存一份快照">📸</button>
+          <button id="btnRefresh" title="刷新">↻</button>
+          <button id="btnWeb" class="primary">🌐 网页版</button>
+        </div>
+      </div>
+      <select id="sessionSelect"><option value="">正在加载会话…</option></select>
+      <div class="row" style="font-size:11px;color:var(--muted)">
+        <span id="metaText">真·原地截断，绝不新建冷启动新鱼</span>
+        <button id="btnSafetyOnly">⚠ 拒答筛选</button>
+      </div>
+    </div>
+
+    <div id="bannerArea"></div>
+    <div class="list" id="turnsList"><div class="empty">正在读取当前会话时间线…</div></div>
+
+    <div class="footer" id="cutFooter">
+      <div class="foot-info" id="cutTitle"></div>
+      <div class="foot-sub" id="cutSub"></div>
+      <div class="row">
+        <select id="closeMode" style="width:auto;font-size:11px;padding:3px 6px">
+          <option value="auto">自动关停（超时强制结束）</option>
+          <option value="manual">等待手动退出</option>
+        </select>
+        <div style="display:flex;gap:6px">
+          <button id="btnCancel">取消</button>
+          <button id="btnApply" class="danger">✂ 截断</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+
+  <script>
+    ((orca) => {
+      const $ = s => document.querySelector(s);
+      let sessions = [];
+      let currentKey = '';
+      let currentData = null;
+      let safetyOnly = false;
+      let keepStep = null;
+      let previewData = null;
+
+      function esc(str) {
+        return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+      }
+      function toast(msg, ms = 2600) {
+        const el = $('#toast');
+        el.textContent = msg;
+        el.classList.add('visible');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => el.classList.remove('visible'), ms);
+      }
+      async function request(name, input = {}, timeoutMs = 45000) {
+        if (!orca?.host?.call) throw new Error('请在 Orca 插件面板中打开');
+        const result = await orca.host.call('plugin.request', { name, input, timeoutMs });
+        return result?.output ?? null;
+      }
+
+      async function loadSessions(autoPick = true) {
+        try {
+          const data = await request('listSessions');
+          sessions = data?.sessions || [];
+          const sel = $('#sessionSelect');
+          sel.innerHTML = sessions.map(s => {
+            const tag = s.source === 'orca' ? '[Orca]' : '[AGY]';
+            return `<option value="${esc(s.key)}">${tag} ${esc(s.title)} (${s.step_count}步)</option>`;
+          }).join('') || '<option value="">暂无会话</option>';
+          if (autoPick) {
+            const target = data?.activeKey && sessions.some(s => s.key === data.activeKey)
+              ? data.activeKey
+              : (sessions[0]?.key || '');
+            if (target) {
+              sel.value = target;
+              await loadDetail(target);
+            } else {
+              $('#turnsList').innerHTML = '<div class="empty">暂未找到 Antigravity 或 Orca 会话</div>';
+            }
+          } else if (currentKey && sessions.some(s => s.key === currentKey)) {
+            sel.value = currentKey;
+          }
+        } catch (e) {
+          $('#turnsList').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+        }
+      }
+
+      async function loadDetail(key) {
+        currentKey = key;
+        keepStep = null;
+        previewData = null;
+        $('#cutFooter').classList.remove('visible');
+        $('#turnsList').innerHTML = '<div class="empty">正在读取回合…</div>';
+        try {
+          const data = await request('getDetail', { key });
+          currentData = data;
+          const s = data?.session;
+          if (!s) { $('#turnsList').innerHTML = '<div class="empty">未找到对应会话</div>'; return; }
+          $('#metaText').textContent = `${s.source === 'orca' ? 'Orca' : 'AGY'} · ${s.step_count} 步 · 快照 ${data.snapshots?.length || 0} 份`;
+          renderBanner(data.health);
+          renderTurns();
+          const list = $('#turnsList');
+          setTimeout(() => { list.scrollTop = list.scrollHeight; }, 20);
+        } catch (e) {
+          $('#turnsList').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`;
+        }
+      }
+
+      function renderBanner(h) {
+        const area = $('#bannerArea');
+        if (!h || h.ok) { area.innerHTML = ''; return; }
+        const msg = h.issues?.[0]?.message || '发现异常';
+        area.innerHTML = `<div class="banner">
+          <span>⚠ ${esc(msg)}</span>
+          ${h.can_auto_clean_zombies ? '<button class="danger" id="cleanZ">除尸</button>' : ''}
+        </div>`;
+        const btn = $('#cleanZ');
+        if (btn) btn.onclick = async () => {
+          if (!confirm('将先存快照并打开浏览器进度页，再自动除尸并重建分片。继续？')) return;
+          await request('executeJob', {
+            action: 'clean_zombies',
+            key: currentKey,
+            closeMode: $('#closeMode').value,
+            autoRestart: true
+          });
+          toast('已拉起脱离除尸器');
+        };
+      }
+
+      function renderHighlighted(text, spans) {
+        const src = String(text ?? '');
+        if (!Array.isArray(spans) || !spans.length) return esc(src);
+        const sorted = spans
+          .filter(sp => Array.isArray(sp) && sp.length >= 2)
+          .map(sp => [Number(sp[0]), Number(sp[1]), String(sp[2] ?? '')])
+          .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s && e <= src.length)
+          .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+        let cursor = 0;
+        let out = '';
+        for (const [s, e, label] of sorted) {
+          if (s < cursor) continue;
+          out += esc(src.slice(cursor, s));
+          out += `<mark class="hl-safety" title="命中：${esc(label)}">${esc(src.slice(s, e))}</mark>`;
+          cursor = e;
+        }
+        out += esc(src.slice(cursor));
+        return out;
+      }
+
+      function renderTurns() {
+        const list = $('#turnsList');
+        const turns = currentData?.timeline?.turns || [];
+        const shown = safetyOnly ? turns.filter(t => t.safety_suspect) : turns;
+        if (!shown.length) {
+          list.innerHTML = `<div class="empty">${safetyOnly ? '没有扫到疑似拒答轮 🎉' : '暂无回合记录'}</div>`;
+          return;
+        }
+        const maxStep = currentData.session.max_step_idx;
+        list.innerHTML = shown.map(t => {
+          const isAnchor = keepStep !== null && t.last_step_idx === keepStep;
+          const isPruned = keepStep !== null && t.user_step_idx > keepStep;
+          const cls = ['turn'];
+          if (t.safety_suspect) cls.push('safety');
+          if (isAnchor) cls.push('anchor');
+          if (isPruned) cls.push('pruned');
+          const snippets = Array.isArray(t.safety_snippets) ? t.safety_snippets : [];
+          const hasThinkHit = snippets.some(sn => sn.where === 'thinking');
+          const thinkHtml = (t.thinking_zh || t.thinking_preview)
+            ? `<details class="think"><summary>${
+                t.thinking_zh
+                  ? `💭 思考摘要（中译${hasThinkHit ? ' · 含命中' : ''}）`
+                  : `💭 思考摘要${hasThinkHit ? '（含命中）' : ''}`
+              }</summary>${
+                t.thinking_zh
+                  ? `<div class="think-zh">${renderHighlighted(t.thinking_zh, t.thinking_zh_highlight_spans)}</div>`
+                  : `<pre>${renderHighlighted(t.thinking_preview, t.thinking_highlight_spans)}</pre>`
+              }</details>`
+            : '';
+          const snippetsHtml = snippets.length ? `<div class="safety-hits">
+              <div class="safety-hits-title">🔍 命中段落（${t.safety_hit_count || snippets.length} 处）</div>
+              ${snippets.map(sn => `<div class="safety-hit-item">
+                <span class="badge danger">${esc(sn.where_label || (sn.where === 'thinking' ? '思维链' : '回复'))}</span>
+                <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans)}</div>
+              </div>`).join('')}
+            </div>` : '';
+          return `<div class="${cls.join(' ')}">
+            <div class="turn-head">
+              <div>
+                <strong>#${t.turn_index}</strong> · step ${t.user_step_idx}..${t.last_step_idx}
+                ${t.safety_suspect ? `<span class="badge danger">⚠ ${esc(t.safety_reason)}</span>` : ''}
+                ${isAnchor ? '<span class="badge ok">保留至此</span>' : ''}
+                ${isPruned ? '<span class="badge danger">将切掉</span>' : ''}
+              </div>
+              <div style="display:flex;gap:4px">
+                ${t.user_step_idx > 0 ? `<button data-cut="${t.user_step_idx - 1}">🗑 切掉此轮起</button>` : ''}
+                ${t.last_step_idx < maxStep ? `<button data-cut="${t.last_step_idx}">✂ 保留至此</button>` : ''}
+              </div>
+            </div>
+            <div class="turn-u">${esc(t.user_text || '[空消息/图片]')}</div>
+            ${snippetsHtml}
+            ${thinkHtml}
+            ${t.assistant_text ? `<div class="turn-a">${renderHighlighted(t.assistant_text, t.assistant_highlight_spans)}</div>` : ''}
+          </div>`;
+        }).join('');
+      }
+
+      async function pickCut(step) {
+        keepStep = step;
+        renderTurns();
+        $('#cutFooter').classList.add('visible');
+        $('#cutTitle').textContent = `计算中（保留至 step ${step}）…`;
+        $('#cutSub').textContent = '';
+        $('#btnApply').disabled = true;
+        try {
+          const res = await request('preview', { key: currentKey, keepMaxStep: step, syncOrca: true });
+          previewData = res.preview;
+          const p = previewData;
+          $('#cutTitle').textContent = `保留 ${p.keep_step_count} 步 · 将切掉 ${p.delete_steps} 步`;
+          $('#cutSub').textContent = `gen -${p.delete_gen_metadata} · exec -${p.delete_executor_metadata}` + (p.orca?.found ? ` · Orca -${p.orca.delete_items}` : '');
+          $('#btnApply').disabled = false;
+        } catch (e) {
+          $('#cutTitle').textContent = '预览失败：' + e.message;
+        }
+      }
+
+      $('#sessionSelect').onchange = e => { if (e.target.value) loadDetail(e.target.value); };
+      $('#turnsList').onclick = e => {
+        const b = e.target.closest('button[data-cut]');
+        if (b) pickCut(Number(b.dataset.cut));
+      };
+      $('#btnSafetyOnly').onclick = () => {
+        safetyOnly = !safetyOnly;
+        $('#btnSafetyOnly').classList.toggle('primary', safetyOnly);
+        renderTurns();
+      };
+      $('#btnCancel').onclick = () => {
+        keepStep = null; previewData = null;
+        $('#cutFooter').classList.remove('visible');
+        renderTurns();
+      };
+      $('#btnApply').onclick = async () => {
+        if (keepStep === null || !previewData) return;
+        if (!confirm(`确认原地截断至 step ${keepStep}（切除 ${previewData.delete_steps} 步）？\n\n截断前会自动存快照。请先保存工作并独立备份，自动关停超时会强制结束进程。`)) return;
+        try {
+          await request('executeJob', {
+            action: 'truncate',
+            key: currentKey,
+            keepMaxStep: keepStep,
+            syncOrca: true,
+            closeMode: $('#closeMode').value,
+            autoRestart: true
+          });
+          toast('已拉起脱离手术器，请在浏览器查看进度');
+        } catch (e) {
+          toast('启动失败：' + e.message, 4000);
+        }
+      };
+      $('#btnRefresh').onclick = () => loadSessions(false).then(() => currentKey && loadDetail(currentKey));
+      $('#btnSnap').onclick = async () => {
+        if (!currentKey) return;
+        try {
+          await request('createSnapshot', { key: currentKey, label: 'orca-manual' });
+          toast('快照已存入保险箱');
+          loadDetail(currentKey);
+        } catch (e) {
+          toast('存快照失败：' + e.message);
+        }
+      };
+      $('#btnWeb').onclick = async () => {
+        try {
+          await request('openWebConsole', { key: currentKey });
+          toast('已在浏览器打开完整手术台');
+        } catch (e) {
+          toast('打开失败：' + e.message);
+        }
+      };
+
+      loadSessions(true);
+    })(typeof orca !== 'undefined' ? orca : window.orca);
+  </script>
+</body>
+</html>
