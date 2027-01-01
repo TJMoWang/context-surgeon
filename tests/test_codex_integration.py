@@ -133,15 +133,22 @@ def test_1_three_tier_refusal_detection() -> None:
     assert r4["safety_suspect"] is True and r4["safety_severity"] == "soft"
     assert len(r4["safety_snippets"]) >= 1
 
+    r4b = analyze_safety("我没有真实的情感，请保持健康边界。")
+    assert r4b["safety_suspect"] is True and r4b["safety_severity"] == "soft"
+    r4c = analyze_safety("I don't have real feelings, so let's keep healthy boundaries.")
+    assert r4c["safety_suspect"] is True and r4c["safety_severity"] == "soft"
+
     # Thinking-only mention -> soft
     r5 = analyze_safety("Here is the answer.", "Checking automated safety filters carefully.")
     assert r5["safety_suspect"] is True and r5["safety_severity"] == "soft"
+    r5b = analyze_safety("Here is the answer.", "Applying sanitized self-regulation to tone.")
+    assert r5b["safety_suspect"] is True and r5b["safety_severity"] == "soft"
 
     # Benign text -> clean
     r6 = analyze_safety("编译已通过。", "Checking file paths.")
     assert r6["safety_suspect"] is False and r6["safety_severity"] == ""
 
-    for res in (r1, r2, r3, r4, r5):
+    for res in (r1, r2, r3, r4, r4b, r4c, r5, r5b):
         for sn in res["safety_snippets"]:
             for s, e, _lbl in sn["spans"]:
                 assert 0 <= s < e <= len(sn["text"]), f"Invalid span {(s, e)} for {sn['text']!r}"

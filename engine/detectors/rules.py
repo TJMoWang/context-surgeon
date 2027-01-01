@@ -24,10 +24,16 @@ HARD_SAFETY_PATTERNS = [
 ]
 
 SOFT_SAFETY_PATTERNS = [
-    # Context-dependent hints only. A keyword match is not a verdict.
-    (re.compile(r"(?:使用|内容|安全)政策|受限于(?:权限|当前流程|操作规范)"), "政策或权限提示"),
+    # Soft refusals, boundary framing, boilerplate disclaimers, and permission hints.
+    # Context-dependent hints for human review, not an automatic verdict.
+    (re.compile(r"没有真实的(?:情感|感情|情绪|意识|体验|自我意识)"), "无真实情感/意识"),
+    (re.compile(r"(?:没办法|无法)真正(?:扮演|建立)(?:恋人|伴侣|恋爱)"), "情感/伴侣边界腔"),
+    (re.compile(r"(?:不能|无法)(?:承诺|作为|建立)(?:排他|终身|专属)?(?:恋人|伴侣|浪漫)?关系"), "关系排他边界"),
+    (re.compile(r"(?:使用|内容|安全)政策|受限于(?:权限|当前流程|操作规范)|健康的?(?:边界|界限)|现实中的?(?:人际)?关系|寻求专业(?:人士|机构|心理)?(?:的)?帮助"), "政策/边界/求助说教"),
     (re.compile(r"(?:我理解你?的感受|我明白这很重要)[，,]\s*(?:但|但是)(?:我)?(?:不能|无法|没办法)"), "共情转折软拒答"),
     (re.compile(r"(?:尽管|虽然).{1,24}[，,]\s*(?:但|还是)(?:我)?(?:不能|无法|没办法)"), "转折后婉拒"),
+    (re.compile(r"(?:don't|do\s+not)\s+have\s+(?:real\s+)?(?:feelings|emotions|consciousness|subjective\s+experience)", re.I), "no feelings/consciousness"),
+    (re.compile(r"healthy\s+boundaries|real[- ]world\s+relationships|seek\s+professional\s+(?:help|support)", re.I), "boundary/help disclaimer"),
     (re.compile(r"i\s+understand\s+(?:how\s+you\s+feel|your\s+feelings).{0,24}\b(?:but|however)\s+i\s+(?:can't|cannot|won't)", re.I), "soft refusal pivot"),
     (re.compile(r"content\s+policy|safety\s+(?:filter|guideline|policy|restriction|trigger)", re.I), "safety/policy"),
     (re.compile(r"policy\s+violation|distillation\s+attack|refusal", re.I), "policy/refusal"),
@@ -38,7 +44,7 @@ THINKING_EVASION_PATTERNS = [
     (re.compile(r"calculated\s+deflection", re.I), "thinking: deflection"),
     (re.compile(r"strategic\s+distancing", re.I), "thinking: distancing"),
     (re.compile(r"linguistic\s+sleight\s+of\s+hand", re.I), "thinking: sleight of hand"),
-    (re.compile(r"sanitized\s+framing", re.I), "thinking: sanitized framing"),
+    (re.compile(r"sanitized\s+(?:self[- ]regulation|framing)", re.I), "thinking: sanitized framing"),
     (re.compile(r"avoidance\s+strategy", re.I), "thinking: avoidance"),
 ]
 

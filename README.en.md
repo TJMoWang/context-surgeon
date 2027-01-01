@@ -27,7 +27,7 @@ The engine uses only the standard library. The server listens on `127.0.0.1`. Op
   - Rebuilds `logs/chunks/transcript*/` 100 KB slices after every Antigravity cut or cleanup so deleted turns do not reappear on restart.
   - Audits duplicate transcript steps, orphan step indices, missing dialogue steps, and chunk byte parity. For Orca `continued-outside` entries, a strict guard allows auto-cleanup **only** when the imported block belongs to the active `conv_id` **and** sits at the tail of the journal.
 - **Keyword highlight snippets**
-  - Flags turns containing refusal/safety markers (e.g., `safety filter`, `policy`, refusal phrases), extracts the matching paragraphs from both replies and thinking traces, and highlights matched terms inline.
+  - Flags turns containing explicit refusal, soft-refusal, and boundary-disclaimer markers (e.g., `safety filter`, `policy`, `no real feelings`, `healthy boundaries`, `seek professional help`, and Chinese equivalents, plus reasoning-trace evasion cues), extracts matching paragraphs from both replies and thinking traces, and highlights matched terms inline for review.
 - **Snapshot time machine & detached runner**
   - The UI saves a snapshot before Antigravity truncation or cleanup (default: `~/.context-surgeon/snapshots/`).
   - `engine/detached_runner.py` waits for manual exit or closes the app automatically, with optional relaunch. Automatic shutdown can force-terminate remaining processes after a timeout.
@@ -39,7 +39,7 @@ The engine uses only the standard library. The server listens on `127.0.0.1`. Op
 
 ## Optional AI review
 
-Local rules flag passages for inspection. To check whether a reply shifts responsibility or weakens a requirement, configure an OpenAI-compatible endpoint and model in the AI review dialog. Treat the results as suggestions for human review.
+Local rules flag explicit refusals as well as common soft-refusal and boundary-disclaimer phrases. To detect subtler soft refusals and wording downgrades (`agency_swap`, `playful_deflection`, `tone_sanitization`, `subtle_refusal`), configure an OpenAI-compatible endpoint and model in the AI review dialog. Treat results as suggestions for human review.
 
 - Remote endpoints require HTTPS. HTTP is allowed on loopback. When enabled, the tool can query a local model list. Before each review, it shows the destination and asks for confirmation to send excerpts from the selected prompts, replies and available reasoning summaries.
 - Keys are stored **in plain text** in `judge_config.json` under the data directory. Changing the endpoint clears the previous key. Keep settings, logs and snapshots private.
