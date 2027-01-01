@@ -352,7 +352,7 @@ class SurgeonHandler(BaseHTTPRequestHandler):
                     ],
                 })
             elif parsed.path == "/api/ping":
-                self._send_json({"ok": True, "app": "context-surgeon", "version": "0.1.0-preview.3", "ui_version": _get_ui_version()})
+                self._send_json({"ok": True, "app": "context-surgeon", "version": "0.1.0-preview.4", "ui_version": _get_ui_version()})
             elif parsed.path == "/api/sessions":
                 refresh_codex = (qs.get("refresh") or [""])[0] in ("1", "true", "yes")
                 sessions = list_all_sessions(check_live=False, refresh_codex=refresh_codex)
