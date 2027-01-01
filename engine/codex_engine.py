@@ -266,7 +266,7 @@ def _connect():
     try:
         server.call(
             "initialize",
-            clientInfo={"name": "context_surgeon", "version": "0.1.0-preview.2"},
+            clientInfo={"name": "context_surgeon", "version": "0.1.0-preview.3"},
             capabilities={"experimentalApi": True},
         )
         server.send({"method": "initialized"})
