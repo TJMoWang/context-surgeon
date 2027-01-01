@@ -27,7 +27,7 @@ from engine.config import (  # noqa: E402
     ensure_dirs,
     find_conflicting_processes,
 )
-from engine.job_guard import job_file, managed_snapshot, operation_lock, validate_options
+from engine.job_guard import job_file, managed_snapshot, operation_lock, operation_locks, validate_options
 from engine.codex_engine import execute_codex_action  # noqa: E402
 from engine.orca_journal import (  # noqa: E402
     apply_orca_journal_cutoff,
@@ -109,7 +109,12 @@ def run_job(job_path: Path) -> None:
                 raise ValueError("未知手术类型")
             if state["action"] == "restore_snapshot":
                 _verify_snapshot_job(state)
-            with operation_lock(state["source"]):
+            sources = (state["source"],)
+            if state["action"] == "codex_orca_truncate":
+                if state["source"] != "orca":
+                    raise ValueError("该动作需要 Orca · Codex 会话")
+                sources = ("codex", "orca")
+            with operation_locks(*sources):
                 _execute(job_path, state)
         except Exception as exc:
             _fail(job_path, state, exc)

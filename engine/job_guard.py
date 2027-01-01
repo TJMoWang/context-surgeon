@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
 from .config import AGY_DATA_DIR, JOBS_DIR, ORCA_DATA_DIR, SNAPSHOTS_DIR
@@ -38,6 +38,15 @@ def operation_lock(source: str, job_id: str = ""):
                 fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as exc:
             raise BusyError(f"无法取得 {source} 写锁，请确认没有其他手术在运行。") from exc
+        yield
+
+
+@contextmanager
+def operation_locks(*sources: str):
+    """Acquire each store once, in name order; unwind even on partial acquisition."""
+    with ExitStack() as stack:
+        for source in sorted(set(sources)):
+            stack.enter_context(operation_lock(source))
         yield
 
 

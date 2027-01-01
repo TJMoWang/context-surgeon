@@ -3,6 +3,7 @@ import http.client
 import json
 import re
 import sqlite3
+import subprocess
 import sys
 import tempfile
 import threading
@@ -17,7 +18,7 @@ import sandbox_data as fixtures
 
 import cli
 import server
-from engine import detached_runner as runner, job_guard as guard, orca_journal as journal
+from engine import config, detached_runner as runner, discovery, job_guard as guard, orca_journal as journal
 from engine.adapters import registry
 
 
@@ -222,6 +223,64 @@ class DetachedTests(unittest.TestCase):
             guard._inside(fixtures.HOME / "outside.db", root)
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows process filters")
+class WindowsLiveTests(unittest.TestCase):
+    def test_one_powershell_and_one_query_with_precise_filters(self):
+        # Exercise the actual PowerShell predicates against synthetic rows only.
+        run = subprocess.run
+        fixture = """
+            function Get-CimInstance {
+                [pscustomobject]@{Name='Orca.exe';CommandLine='main'}
+                [pscustomobject]@{Name='Orca.exe';CommandLine='daemon-entry.js'}
+                [pscustomobject]@{Name='Orca.exe';CommandLine='--type=crashpad-handler'}
+                [pscustomobject]@{Name='agy.exe';CommandLine='agy-sessions/abc'}
+                [pscustomobject]@{Name='agy.exe';CommandLine='standalone'}
+                [pscustomobject]@{Name='Antigravity.exe';CommandLine='--type=crashpad-handler'}
+                [pscustomobject]@{Name='Antigravity.exe';CommandLine='main'}
+                [pscustomobject]@{Name='language_server.exe';CommandLine='Antigravity'}
+                [pscustomobject]@{Name='language_server.exe';CommandLine='other'}
+                [pscustomobject]@{Name='Codex.exe';CommandLine='--type=crashpad-handler'}
+                [pscustomobject]@{Name='codex.exe';CommandLine='main'}
+            }
+            function Get-AppxPackage { }
+        """
+
+        def offline(cmd, **kwargs):
+            self.assertEqual(cmd[-1].count("Get-CimInstance Win32_Process"), 1)
+            self.assertIn("Get-AppxPackage", cmd[-1])
+            return run([*cmd[:-1], fixture + cmd[-1]], cwd=fixtures.HOME, check=True, **kwargs)
+
+        with patch.object(discovery, "find_codex_on_path", return_value=None), \
+                patch.object(subprocess, "run", side_effect=offline) as invoke:
+            live = discovery.probe_live_status()
+        invoke.assert_called_once()
+        self.assertEqual(live, dict(orca=True, orca_count=2, antigravity=True, antigravity_count=2,
+                                    codex=True, codex_count=1, codex_available=False))
+
+    def test_strict_checks_remain_fresh_and_slot_specific(self):
+        with patch.object(subprocess, "run", return_value=Mock(returncode=0, stdout="[]")) as query:
+            for slot in ("aaa", "bbb"):
+                config.find_conflicting_processes("orca", slot_hash=slot, strict=True)
+                script = query.call_args.args[0][-1]
+                self.assertIn(f"CommandLine -match '{slot}'", script)
+                self.assertIn("crashpad-handler", script)
+                self.assertIn(r"daemon-entry\.js", script)
+            self.assertEqual(query.call_count, 2)
+            query.return_value.returncode = 1
+            with self.assertRaises(RuntimeError):
+                config.find_conflicting_processes("orca", strict=True)
+
+    def test_bad_probe_is_unknown_and_never_retries_per_host(self):
+        with patch.object(discovery, "find_codex_on_path", return_value="mock"), \
+                patch.object(subprocess, "run", return_value=Mock(returncode=0, stdout='{"orca":0}')) as query:
+            self.assertTrue(discovery.probe_live_status()["unknown"])
+            query.assert_called_once()
+            self.assertNotIn("Get-AppxPackage", query.call_args.args[0][-1])
+            query.side_effect = subprocess.TimeoutExpired("powershell", 10)
+            self.assertTrue(discovery.probe_live_status()["unknown"])
+            self.assertEqual(query.call_count, 2)
+
+
 class RequestTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -284,17 +343,16 @@ class RequestTests(unittest.TestCase):
 
     def test_lightweight_live_route(self):
         with patch.object(server, "_live_cache", (0.0, None)), \
-                patch.object(server, "find_conflicting_processes", return_value=[]) as host, \
-                patch.object(server, "find_codex_processes", return_value=[{}]) as codex, \
-                patch.object(server, "find_codex_exe", return_value="mock"), \
+                patch.object(server, "time") as clock, \
+                patch.object(server, "probe_live_status", return_value={"codex_count": 1}) as probe, \
                 patch.object(server, "list_all_sessions") as scan:
-            for _ in range(2):
+            for now, calls in ((100.0, 1), (103.99, 1), (104.0, 2)):
+                clock.monotonic.return_value = now
                 status, _, data = self.request("/api/live")
                 self.assertEqual(status, 200)
                 self.assertEqual(json.loads(data)["live"]["codex_count"], 1)
+                self.assertEqual(probe.call_count, calls)
             scan.assert_not_called()
-            codex.assert_called_once()
-            self.assertEqual(host.call_count, 2)
 
 
 if __name__ == "__main__":

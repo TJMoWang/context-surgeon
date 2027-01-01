@@ -17,7 +17,6 @@ import traceback
 import urllib.parse
 import urllib.request
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -35,7 +34,6 @@ from engine.config import (  # noqa: E402
     DETACHED_PROCESS,
     PORT_SEARCH_END,
     ensure_dirs,
-    find_conflicting_processes,
     register_runtime_config,
 )
 from engine.adapters import (  # noqa: E402
@@ -50,11 +48,10 @@ from engine.adapters import (  # noqa: E402
 from engine.codex_engine import (  # noqa: E402
     CodexCutError,
     execute_codex_action,
-    find_codex_exe,
-    find_codex_processes,
     open_codex_thread,
 )
-from engine.job_guard import BusyError, validate_options
+from engine.discovery import probe_live_status
+from engine.job_guard import BusyError, operation_lock, validate_options
 from engine.detectors import (  # noqa: E402
     get_judge_config,
     judge_turns_batch,
@@ -71,6 +68,7 @@ _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 _UI_VER_CACHE = (None, "")
 _MAX_BODY = 8 * 1024 * 1024
 _LIVE_LOCK = threading.Lock()
+_LIVE_TTL_SEC = 4.0
 _live_cache = (0.0, None)
 
 
@@ -79,19 +77,9 @@ def _get_live() -> dict:
     global _live_cache
     with _LIVE_LOCK:
         timestamp, cached = _live_cache
-        if cached is not None and time.monotonic() - timestamp < 1:
+        if cached is not None and time.monotonic() - timestamp < _LIVE_TTL_SEC:
             return cached.copy()
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            checks = {
-                "orca": pool.submit(find_conflicting_processes, "orca"),
-                "antigravity": pool.submit(find_conflicting_processes, "antigravity"),
-                "codex": pool.submit(find_codex_processes),
-            }
-            live = {"codex_available": bool(find_codex_exe())}
-            for name, check in checks.items():
-                processes = check.result()
-                live[name] = bool(processes)
-                live[name + "_count"] = len(processes)
+        live = probe_live_status()
         _live_cache = (time.monotonic(), live)
         return live.copy()
 
@@ -418,14 +406,15 @@ class SurgeonHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": False, "error": str(fnf)}, status=404)
             elif parsed.path == "/api/codex/execute":
                 try:
-                    res = execute_codex_action(
-                        str(body.get("id") or body.get("conv_id") or ""),
-                        keep_turns=int(body["keep_turns"]),
-                        mode=str(body.get("mode") or "revert"),
-                        make_backup=bool(body.get("make_backup", False)),
-                        restore_archived=bool(body.get("restore_archived", False)),
-                        expected_turn_ids=body.get("expected_turn_ids"),
-                    )
+                    with operation_lock("codex"):
+                        res = execute_codex_action(
+                            str(body.get("id") or body.get("conv_id") or ""),
+                            keep_turns=int(body["keep_turns"]),
+                            mode=str(body.get("mode") or "revert"),
+                            make_backup=bool(body.get("make_backup", False)),
+                            restore_archived=bool(body.get("restore_archived", False)),
+                            expected_turn_ids=body.get("expected_turn_ids"),
+                        )
                     self._send_json(res)
                 except CodexCutError as ce:
                     self._send_json({"ok": False, "code": ce.code, "error": str(ce)}, status=409 if ce.code == "thread_in_use" else 400)

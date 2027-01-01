@@ -285,31 +285,37 @@ def normalize_win_path(p: str | Path) -> str:
     return str(Path(p).resolve()) if p else ""
 
 
-def find_conflicting_processes(source: str, slot_hash: Optional[str] = None, *, strict: bool = False) -> List[Dict]:
-    """Return list of live processes holding locks/caches for the given source."""
-    if os.name != "nt":
-        # Process detection is only implemented on Windows.
-        return []
-
+def host_process_filter(source: str, slot_hash: Optional[str] = None) -> str:
+    """Share the exact PowerShell predicates, never cached process results."""
     if source == "orca":
         if slot_hash:
             safe_slot = slot_hash.replace("'", "''")
             slot_filter = f"$_.CommandLine -match '{safe_slot}'"
         else:
             slot_filter = "$_.CommandLine -match 'agy-sessions'"
-        ps_filter = (
+        return (
             "($_.Name -ieq 'Orca.exe' "
             "-and $_.CommandLine -notmatch 'crashpad-handler' "
             "-and $_.CommandLine -notmatch 'daemon-entry\\.js') "
             f"-or ($_.Name -ieq 'agy.exe' -and ({slot_filter}))"
         )
     elif source == "antigravity":
-        ps_filter = (
+        return (
             "($_.Name -ieq 'Antigravity.exe' -and $_.CommandLine -notmatch 'crashpad-handler') "
             "-or ($_.Name -ieq 'language_server.exe' -and ("
             "$_.CommandLine -match 'Antigravity' -or $_.CommandLine -match '--app_data_dir\\s+antigravity'))"
         )
-    else:
+    return ""
+
+
+def find_conflicting_processes(source: str, slot_hash: Optional[str] = None, *, strict: bool = False) -> List[Dict]:
+    """Return list of live processes holding locks/caches for the given source."""
+    if os.name != "nt":
+        # Process detection is only implemented on Windows.
+        return []
+
+    ps_filter = host_process_filter(source, slot_hash)
+    if not ps_filter:
         return []
 
     cmd = [

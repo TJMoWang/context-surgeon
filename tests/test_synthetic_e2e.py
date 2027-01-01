@@ -16,36 +16,27 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 import urllib.error
 import urllib.request
 from pathlib import Path
-from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import sandbox_data as data_sources  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-# Config and the translation reader capture paths at import time.
-_sandbox = tempfile.TemporaryDirectory(prefix="ctx_surgeon_synth_")
-_root = Path(_sandbox.name)
-with patch.dict(os.environ, {
-    "HOME": str(_root),
-    "USERPROFILE": str(_root),
-    "APPDATA": str(_root),
-    "LOCALAPPDATA": str(_root),
-    "CODEX_HOME": str(_root / "codex"),
-    "ORCA_USER_DATA_PATH": str(_root / "orca"),
-    "ANTIGRAVITY_DATA_DIR": str(_root / "agy"),
-    "CONTEXT_SURGEON_DATA_DIR": str(_root / "data"),
-}):
-    from engine import config as cfg
-    from engine.proto_wire import (
-        encode_varint,
-        make_timestamp_proto,
-        parse_proto_fields,
-        serialize_proto_fields,
-    )
-    from engine.surgeon import clean_zombie_chunks, restore_snapshot, truncate_session
-    from engine.turns import check_health, load_session_turns
+from engine import config as cfg  # noqa: E402
+from engine.proto_wire import (  # noqa: E402
+    encode_varint,
+    make_timestamp_proto,
+    parse_proto_fields,
+    serialize_proto_fields,
+)
+from engine.surgeon import clean_zombie_chunks, restore_snapshot, truncate_session  # noqa: E402
+from engine.turns import check_health, load_session_turns  # noqa: E402
 
 NO_PROXY = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -696,19 +687,30 @@ server.main()
             proc.wait()
 
 
-def main() -> None:
-    with _sandbox:
-        tmp_root = _root
-        assert cfg.ORCA_DATA_DIR == tmp_root / "orca"
-        assert cfg.RUNTIME_CONFIG_PATH == tmp_root / ".context-surgeon" / "runtime.json"
-        test_1_standalone_truncate_highlight_zh_restore(tmp_root)
-        test_2_orca_dual_db_truncate_restore(tmp_root)
-        test_3_tail_zombie_cleanup(tmp_root)
-        test_4_historical_continued_outside_guard(tmp_root)
-        test_5_auto_discovery_env_overrides(tmp_root)
-        test_6_web_api_smoke(tmp_root)
-        print("\nALL 6 SYNTHETIC E2E TESTS PASSED!")
+class SyntheticE2ETests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="ctx_surgeon_synth_")))
+        self.assertEqual(cfg.ORCA_DATA_DIR, data_sources.ORCA)
+        self.assertEqual(cfg.RUNTIME_CONFIG_PATH, data_sources.HOME / ".context-surgeon" / "runtime.json")
+
+    def test_1_standalone_truncate_highlight_zh_restore(self) -> None:
+        test_1_standalone_truncate_highlight_zh_restore(self.root)
+
+    def test_2_orca_dual_db_truncate_restore(self) -> None:
+        test_2_orca_dual_db_truncate_restore(self.root)
+
+    def test_3_tail_zombie_cleanup(self) -> None:
+        test_3_tail_zombie_cleanup(self.root)
+
+    def test_4_historical_continued_outside_guard(self) -> None:
+        test_4_historical_continued_outside_guard(self.root)
+
+    def test_5_auto_discovery_env_overrides(self) -> None:
+        test_5_auto_discovery_env_overrides(self.root)
+
+    def test_6_web_api_smoke(self) -> None:
+        test_6_web_api_smoke(self.root)
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main(verbosity=2)

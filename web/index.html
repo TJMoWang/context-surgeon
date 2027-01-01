@@ -408,7 +408,7 @@
         </div>
         <div class="sh-actions">
           <button id="btnOnlySafety" aria-pressed="false" class="sm">⚠ 仅看疑似拒答</button>
-          <button id="btnAiBatch" class="sm">🤖 AI 软拒复检</button>
+          <button id="btnAiBatch" class="sm" aria-live="polite">🤖 AI 软拒复检</button>
           <button id="btnHealth" class="sm">🩺 体检</button>
           <button id="btnMakeSnap" class="sm">📸 存快照</button>
           <button id="btnSessionSnaps" class="sm">↺ 本会话快照</button>
@@ -580,7 +580,7 @@
       let jobSeq = 0, snapSeq = 0, configSeq = 0;
       let sessionRequest, previewRequest;
       let writeBusy = false;
-      let judgeBusy = false;
+      let activeJudge = null;
 
       function currentCaps() {
         return currentData?.session?.capabilities || {};
@@ -666,6 +666,13 @@
       }
 
       function renderLive() {
+        if (liveInfo.unknown) {
+          for (const dot of document.querySelectorAll('.live-pills .dot')) dot.classList.remove('on');
+          $('#lblOrca').textContent = 'Orca 状态未知';
+          $('#lblAgy').textContent = 'Antigravity 状态未知';
+          $('#lblCodex').textContent = 'Codex 状态未知';
+          return;
+        }
         $('#dotOrca').classList.toggle('on', Boolean(liveInfo.orca));
         $('#lblOrca').textContent = liveInfo.orca ? `Orca 运行中 (${liveInfo.orca_count})` : 'Orca 已退出';
         $('#lblAgyDot').classList.toggle('on', Boolean(liveInfo.antigravity));
@@ -773,7 +780,7 @@
         return out;
       }
 
-      function renderTurns() {
+      function renderTurns(changedTurn = null) {
         const wrap = $('#turnsWrap');
         if (!currentData) return;
         const turns = currentData.timeline?.turns || [];
@@ -781,15 +788,21 @@
           wrap.innerHTML = '<div class="empty">该会话暂无可展示的回合</div>';
           return;
         }
-        const shown = onlySafety ? turns.filter(t => t.safety_suspect || getTurnSemantic(t)?.suspect) : turns;
+        const previous = changedTurn && wrap.querySelector(`[data-turn="${CSS.escape(changedTurn.turn_index)}"]`);
+        const candidates = changedTurn ? [changedTurn] : turns;
+        const shown = onlySafety ? candidates.filter(t => t.safety_suspect || getTurnSemantic(t)?.suspect) : candidates;
         if (!shown.length) {
+          if (changedTurn) {
+            previous?.remove();
+            if (wrap.querySelector('.turn-card')) return;
+          }
           wrap.innerHTML = '<div class="empty">太棒了，没扫到疑似 safety 拒答或 AI 软拒回合 🎉</div>';
           return;
         }
         const caps = currentCaps();
         const isCodex = isCodexHarness();
         const maxStep = isCodex ? turns.length : currentData.session.max_step_idx;
-        wrap.innerHTML = shown.map(t => {
+        const html = shown.map(t => {
           const sem = getTurnSemantic(t);
           const semSus = Boolean(sem && sem.ok && sem.suspect);
           const cls = ['turn-card'];
@@ -875,7 +888,7 @@
                 <span class="cut-state" hidden></span>
               </div>
               <div class="turn-actions">
-                ${canJudgeTurn ? `<button class="sm" data-judge="${esc(t.turn_index)}" ${judgeBusy ? 'disabled' : ''}>🤖 复检</button>` : ''}
+                ${canJudgeTurn ? `<button class="sm" data-judge="${esc(t.turn_index)}" ${activeJudge ? 'disabled' : ''}>🤖 复检</button>` : ''}
                 ${canCutFromHere ? `<button class="sm cut-from" data-cut="${esc(cutVal)}" data-mode="revert">🗑 切掉此轮及之后</button>` : ''}
                 ${canKeepHere ? `<button class="sm" data-cut="${esc(keepVal)}" data-mode="revert">✂ 保留到此轮</button>` : ''}
                 ${caps.fork ? `<button class="sm" data-cut="${esc(t.turn_index)}" data-mode="fork">🌿 开分支</button>` : ''}
@@ -888,12 +901,32 @@
             ${t.assistant_text ? `<div class="turn-assistant">${renderHighlighted(t.assistant_text, mergedAssistantSpans)}</div>` : `<div style="color:var(--muted);font-size:11.5px">（本轮无最终回复文本）</div>`}
           </div>`;
         }).join('');
-        if (selectedKeepStep !== null) updateCutMarks();
+        if (!changedTurn) {
+          wrap.innerHTML = html;
+          if (selectedKeepStep !== null) updateCutMarks();
+          return;
+        }
+        // Refresh just this verdict. A hit may appear for the first time in the filtered view.
+        const template = document.createElement('template');
+        template.innerHTML = html;
+        const next = template.content.firstElementChild;
+        if (previous) {
+          const scroll = previous.querySelector('.turn-assistant')?.scrollTop;
+          const summary = previous.querySelector('.think');
+          if (summary) next.querySelector('.think').replaceWith(summary);
+          previous.replaceWith(next);
+          if (scroll) next.querySelector('.turn-assistant').scrollTop = scroll;
+        } else {
+          wrap.querySelector('.empty')?.remove();
+          const after = Array.from(wrap.children).find(el => Number(el.dataset.turn) > changedTurn.turn_index);
+          wrap.insertBefore(next, after || null);
+        }
+        if (selectedKeepStep !== null) updateCutMarks([next]);
       }
 
       // Changing a preview must not replace message nodes, close summaries, or reset inner scrolls.
-      function updateCutMarks() {
-        for (const card of $('#turnsWrap').querySelectorAll('.turn-card')) {
+      function updateCutMarks(cards = $('#turnsWrap').querySelectorAll('.turn-card')) {
+        for (const card of cards) {
           const anchor = selectedKeepStep !== null && Number(card.dataset.end) === selectedKeepStep;
           const pruned = selectedKeepStep !== null && Number(card.dataset.start) > selectedKeepStep;
           if (!anchor && !pruned && !card.matches('.anchor, .pruned')) continue;
@@ -948,6 +981,7 @@
       }
 
       async function selectSession(key) {
+        stopSemanticJudge();
         const seq = ++sessionSeq;
         sessionRequest?.abort();
         sessionRequest = new AbortController();
@@ -1402,59 +1436,90 @@
         }
       }
 
-      async function runSemanticJudge(turnIndices = null) {
-        if (!currentKey || !currentData || judgeBusy) return;
+      const batchButton = $('#btnAiBatch');
+      const batchLabel = batchButton.textContent;
+
+      function setActiveJudge(run) {
+        activeJudge = run;
+        batchButton.disabled = Boolean(run && !run.batch);
+        batchButton.textContent = !run ? batchLabel : run.batch ? '⏹ 停止复检（读取配置中…）' : '🤖 单轮复检中…';
+        for (const btn of $('#turnsWrap').querySelectorAll('[data-judge]')) btn.disabled = Boolean(run);
+      }
+
+      function stopSemanticJudge(notify = false) {
+        if (!activeJudge) return;
+        const { controller, done, startToast } = activeJudge;
+        controller.abort();
+        setActiveJudge(null);
+        if (notify) toast(`已停止复检，保留已完成的 ${done} 轮结果。`);
+        else if (toast._t === startToast) $('#toast').classList.remove('visible');
+      }
+
+      async function runSemanticJudge(turnIndex = null) {
+        if (!currentKey || !currentData || activeJudge || currentCaps().semantic_judge === false) return;
         const key = currentKey;
-        const turns = currentData.timeline.turns;
-        judgeBusy = true;
-        const btnBatch = $('#btnAiBatch');
-        const oldText = btnBatch.textContent;
-        btnBatch.disabled = true;
-        btnBatch.textContent = turnIndices ? '🤖 单轮复检中…' : '🤖 批量复检中…';
-        for (const btn of $('#turnsWrap').querySelectorAll('[data-judge]')) btn.disabled = true;
+        const turns = currentData.timeline?.turns || [];
+        const batch = turnIndex === null;
+        const run = { batch, controller: new AbortController(), done: 0 };
+        const { signal } = run.controller;
+        setActiveJudge(run);
         try {
-          const { config } = await api('/api/judge/config');
-          if (currentKey !== key || currentData?.timeline?.turns !== turns) return;
+          const { config } = await api('/api/judge/config', { signal });
+          if (signal.aborted || currentKey !== key || currentData?.timeline?.turns !== turns) return;
           if (!config?.enabled || !config.base_url) {
             toast('请先在「AI 复检」中配置并启用模型。', 4000);
             return;
           }
-          const maxTurns = config.max_turns_batch || 10;
-          const scope = turnIndices ? '选中轮次' : '最近最多 ' + maxTurns + ' 轮';
+          const limit = Math.max(1, Math.min(50, Math.trunc(config.max_turns_batch) || 10));
+          const selected = batch
+            ? turns.filter(t => (t.assistant_text || '').trim()).slice(-limit)
+            : turns.filter(t => t.turn_index === turnIndex);
+          if (!selected.length) {
+            toast('当前会话没有可复检的回复。');
+            return;
+          }
+          const scope = batch ? '最近最多 ' + selected.length + ' 轮' : '选中轮次';
           if (!confirm('将向以下地址发送' + scope + '的提问、回复和已有思考摘要摘录，用于 AI 复检。\n\n' +
                        config.base_url + '\n\n内容可能含私人信息。确认发送？')) return;
-          const body = { key, confirmed_base_url: config.base_url, max_turns: maxTurns };
-          if (turnIndices) body.turn_indices = turnIndices;
-          const res = await api('/api/judge/run', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(body),
-          });
+          if (signal.aborted || currentKey !== key || currentData?.timeline?.turns !== turns) return;
+          toast(batch ? '正在逐轮复检最近轮次…' : '正在调用 AI 语义复检…', 4500);
+          run.startToast = toast._t;
+
           if (!semanticResultsByKey.has(key)) semanticResultsByKey.set(key, new Map());
           const cache = semanticResultsByKey.get(key);
-          for (const turn of turns) {
+          let suspects = 0, failures = 0, lastError = '';
+          for (const turn of selected) {
+            if (batch) batchButton.textContent = `⏹ 停止复检 (${run.done}/${selected.length})`;
+            const res = await api('/api/judge/run', {
+              signal, method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key, confirmed_base_url: config.base_url, turn_indices: [turn.turn_index] }),
+            });
+            // A late response must not update the cache, even after switching away and back.
+            if (signal.aborted) return;
             const result = res.results?.[turn.turn_index];
-            if (result) cache.set(turn.turn_index, {
+            if (!result) throw new Error(res.errors?.[0]?.error || '复检未返回该轮结果，请刷新会话。');
+            cache.set(turn.turn_index, {
               result, id: turn.turn_id, user: turn.user_text, reply: turn.assistant_text, think: turn.thinking_preview,
             });
+            run.done++;
+            renderTurns(turn);
+            if (result.ok && result.suspect) suspects++;
+            if (!result.ok) {
+              failures++;
+              lastError = result.error || res.errors?.[0]?.error || '复检未成功';
+              // The batch API reports per-turn errors inside an HTTP 200 response.
+              if (/连接 AI 复检端点失败|HTTP\s+(401|404)\b/i.test(lastError)) break;
+            }
           }
-          const sus = res.suspect_count || 0, cnt = res.checked_count || 0;
-          const failures = res.errors || [];
-          if (failures.length) {
-            toast(`复检 ${cnt} 轮，检出 ${sus} 轮，失败 ${failures.length} 轮。${failures[0].error}`, 6000, true);
+          if (failures) {
+            toast(`复检 ${run.done} 轮，检出 ${suspects} 轮，失败 ${failures} 轮。${lastError}`, 6000, true);
           } else {
-            toast(sus > 0 ? `AI 复检完成：检查 ${cnt} 轮，检出 ${sus} 轮疑似降级/软拒！` : `AI 复检完成：检查 ${cnt} 轮，未见明显措辞降级。`, 4500);
+            toast(suspects > 0 ? `AI 复检完成：检查 ${run.done} 轮，检出 ${suspects} 轮疑似降级/软拒！` : `AI 复检完成：检查 ${run.done} 轮，未见明显措辞降级。`, 4500);
           }
         } catch (e) {
-          toast('AI 复检失败：' + e.message, 5000, true);
+          if (!signal.aborted) toast('AI 复检失败：' + e.message, 5000, true);
         } finally {
-          judgeBusy = false;
-          btnBatch.disabled = false;
-          btnBatch.textContent = oldText;
-          if (currentKey === key) renderTurns();
-          else {
-            for (const btn of $('#turnsWrap').querySelectorAll('[data-judge]')) btn.disabled = false;
-          }
+          if (activeJudge === run) setActiveJudge(null);
         }
       }
 
@@ -1533,7 +1598,7 @@
       $('#turnsWrap').onclick = e => {
         if (e.target.id === 'retrySession') return selectSession(currentKey);
         const jbtn = e.target.closest('button[data-judge]');
-        if (jbtn) { runSemanticJudge([Number(jbtn.dataset.judge)]); return; }
+        if (jbtn) { runSemanticJudge(Number(jbtn.dataset.judge)); return; }
         const btn = e.target.closest('button[data-cut]');
         if (btn) selectCutPoint(Number(btn.dataset.cut), btn.dataset.mode || 'revert');
       };
@@ -1635,7 +1700,7 @@
         renderTurns();
       };
       $('#btnHealth').onclick = openHealthModal;
-      $('#btnAiBatch').onclick = () => runSemanticJudge(null);
+      batchButton.onclick = () => activeJudge?.batch ? stopSemanticJudge(true) : runSemanticJudge();
       $('#toggleKey').onclick = () => setKeyVisible($('#judgeApiKey').type === 'password');
       $('#btnJudgeCfg').onclick = openJudgeModal;
       $('#closeJudgeModal').onclick = () => closeDialog('judgeModal');
@@ -1723,14 +1788,19 @@
           renderLive();
         } catch {
           if (seq !== liveSeq) return;
-          for (const dot of document.querySelectorAll('.live-pills .dot')) dot.classList.remove('on');
-          $('#lblOrca').textContent = 'Orca 状态未知';
-          $('#lblAgy').textContent = 'Antigravity 状态未知';
-          $('#lblCodex').textContent = 'Codex 状态未知';
+          liveInfo = { unknown: true };
+          renderLive();
         }
       }
-      document.addEventListener('visibilitychange', refreshLive);
-      setInterval(refreshLive, 6000);
+      let liveTimer;
+      function scheduleLive(refreshNow) {
+        clearInterval(liveTimer);
+        if (document.hidden) return;
+        if (refreshNow) refreshLive();
+        liveTimer = setInterval(refreshLive, 6000);
+      }
+      document.addEventListener('visibilitychange', () => scheduleLive(true));
+      scheduleLive(false);
     })();
   </script>
 </body>

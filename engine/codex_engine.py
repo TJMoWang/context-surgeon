@@ -16,11 +16,11 @@ import subprocess
 import threading
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional
 
-from .config import CREATE_NO_WINDOW
+from .config import CREATE_NO_WINDOW, JOBS_DIR
 from .thinking_zh import lookup_cot_cache_zh
 from .turns import _clip_spans, _find_safety_matches, analyze_safety
 
@@ -28,6 +28,8 @@ _CODEX_LIST_CACHE: Dict = {"ts": None, "items": [], "generation": 0}
 _CACHE_LOCK = threading.Lock()
 _REFRESH_LOCK = threading.Lock()
 _CODEX_CACHE_TTL_SEC = 8.0
+_BACKUP_CACHE_TTL_SEC = 24.0
+_WRITE_EPOCH = JOBS_DIR / ".codex.epoch"
 _RPC_TIMEOUT_SEC = 90.0
 _TOOL_ITEM_TYPES = frozenset({"commandExecution", "mcpToolCall", "fileChange", "subAgentActivity", "imageView"})
 _ERROR_SAFETY_RE = re.compile(r"content[_ ]?filter|safety|moderation|policy|refusal|cyber|violation|blocked", re.I)
@@ -46,7 +48,8 @@ class CodexThreadInUse(CodexCutError):
         super().__init__(message, code="thread_in_use")
 
 
-def find_codex_exe() -> Optional[str]:
+def find_codex_on_path() -> Optional[str]:
+    """Check explicit and PATH installs without spawning a package lookup."""
     env_exe = os.environ.get("CONTEXT_SURGEON_CODEX_EXE", "").strip()
     if env_exe and Path(env_exe).is_file():
         # The child runs in the home directory, not necessarily the lookup cwd.
@@ -57,6 +60,13 @@ def find_codex_exe() -> Optional[str]:
 
     candidate = shutil.which("codex.exe") or shutil.which("codex")
     if candidate and Path(candidate).is_absolute() and Path(candidate).parent != Path.cwd():
+        return candidate
+    return None
+
+
+def find_codex_exe() -> Optional[str]:
+    candidate = find_codex_on_path()
+    if candidate or os.name != "nt":
         return candidate
 
     if not os.environ.get("SystemRoot"):
@@ -87,10 +97,12 @@ def find_codex_exe() -> Optional[str]:
     return None
 
 
+CODEX_PROCESS_FILTER = "$_.Name -ieq 'Codex.exe' -and $_.CommandLine -notmatch 'crashpad-handler'"
+
+
 def find_codex_processes() -> List[Dict]:
     if os.name != "nt":
         return []
-    ps_filter = "$_.Name -ieq 'Codex.exe' -and $_.CommandLine -notmatch 'crashpad-handler'"
     if not os.environ.get("SystemRoot"):
         return []
     ps = Path(os.environ["SystemRoot"]) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
@@ -100,7 +112,7 @@ def find_codex_processes() -> List[Dict]:
         "-NonInteractive",
         "-Command",
         (
-            f"Get-CimInstance Win32_Process | Where-Object {{ {ps_filter} }} | "
+            f"Get-CimInstance Win32_Process | Where-Object {{ {CODEX_PROCESS_FILTER} }} | "
             "Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress"
         ),
     ]
@@ -394,13 +406,55 @@ def _thread_to_session(row: Dict) -> Dict:
     }
 
 
+def _publish_write_epoch() -> bytes:
+    _WRITE_EPOCH.parent.mkdir(parents=True, exist_ok=True)
+    token = uuid.uuid4().bytes
+    tmp = _WRITE_EPOCH.with_suffix(f".{token.hex()}.tmp")
+    marker = tmp.open("xb")
+    try:
+        with marker:
+            marker.write(token)
+        try:
+            tmp.replace(_WRITE_EPOCH)
+        except PermissionError:
+            # Windows can refuse replacement while a peer has the marker open.
+            time.sleep(0.01)
+            tmp.replace(_WRITE_EPOCH)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return token
+
+
+def _cache_generation(*, wrote: bool = False) -> int:
+    """Called under _CACHE_LOCK. Share invalidations with CLI/detached writers.
+
+    A fresh token distinguishes even two writes with identical file timestamps.
+    The marker contains no thread data. A failed notification cannot roll back
+    the RPC, so always invalidate locally without masking the actual result.
+    """
+    cache = _CODEX_LIST_CACHE
+    try:
+        if wrote:
+            token = _publish_write_epoch()
+        else:
+            with _WRITE_EPOCH.open("rb") as src:
+                token = src.read(16)
+    except OSError:
+        token = None
+    if wrote or token != cache.get("epoch"):
+        generation = cache["generation"] + 1
+        cache.clear()
+        cache.update(ts=None, items=[], generation=generation, epoch=token)
+    return cache["generation"]
+
+
 def _write_rpc(server, method: str, **params):
     """Invalidate even on timeout: Codex may have committed before the pipe closed."""
     try:
         return server.call(method, **params)
     finally:
         with _CACHE_LOCK:
-            _CODEX_LIST_CACHE.update(ts=None, items=[], generation=_CODEX_LIST_CACHE["generation"] + 1)
+            _cache_generation(wrote=True)
 
 
 def _copy_session(item: Dict) -> Dict:
@@ -412,26 +466,40 @@ def _cache_fresh() -> bool:
     return ts is not None and time.monotonic() - ts < _CODEX_CACHE_TTL_SEC
 
 
+def _scan_threads(server, *, archived: bool = False) -> tuple[List[Dict], Dict]:
+    """Build the branch index while paging, before session conversion drops forkedFromId."""
+    sessions = []
+    branches = {}
+    for row in _threads(server, archived=archived):
+        if not archived:
+            sessions.append(_thread_to_session(row))
+        parent = row.get("forkedFromId")
+        if isinstance(parent, str) and parent:
+            branches.setdefault(parent, {}).setdefault(row["id"], row)
+    return sessions, branches
+
+
 def list_codex_sessions(force_refresh: bool = False) -> List[Dict]:
     # Serialize only list refreshes. A mutation or targeted lookup never waits on
     # a long list RPC, and an older refresh cannot repopulate a cleared cache.
     requested = time.monotonic()
     with _REFRESH_LOCK:
         with _CACHE_LOCK:
+            generation = _cache_generation()
             if _cache_fresh() and (not force_refresh or _CODEX_LIST_CACHE["ts"] > requested):
                 return [_copy_session(s) for s in _CODEX_LIST_CACHE["items"]]
-            generation = _CODEX_LIST_CACHE["generation"]
         try:
             with _connect() as server:
-                items = [_thread_to_session(row) for row in _threads(server)]
+                items, branches = _scan_threads(server)
         except (OSError, CodexCutError, KeyError, TypeError, ValueError) as exc:
             if isinstance(exc, CodexCutError) and exc.code == "codex_not_found":
                 return []
             with _CACHE_LOCK:
+                _cache_generation()
                 return [_copy_session(s) for s in _CODEX_LIST_CACHE["items"]]
         with _CACHE_LOCK:
-            if generation == _CODEX_LIST_CACHE["generation"]:
-                _CODEX_LIST_CACHE.update(ts=time.monotonic(), items=items)
+            if generation == _cache_generation():
+                _CODEX_LIST_CACHE.update(ts=time.monotonic(), items=items, branches=branches)
         return [_copy_session(s) for s in items]
 
 
@@ -441,6 +509,7 @@ def find_codex_session(tid: str) -> Optional[Dict]:
     except CodexCutError:
         return None
     with _CACHE_LOCK:
+        _cache_generation()
         if _cache_fresh():
             for s in _CODEX_LIST_CACHE["items"]:
                 if s["conv_id"] == clean_id:
@@ -842,21 +911,56 @@ def execute_codex_action(
     }
 
 
-def list_codex_backups(tid: str, connect_fn: Optional[Callable] = None) -> List[Dict]:
+def list_codex_backups(
+    tid: str, connect_fn: Optional[Callable] = None, *, force_refresh: bool = False,
+) -> List[Dict]:
     """List Codex backup/fork branches whose forkedFromId matches tid (active + archived)."""
     clean_id = _validate_uuid(tid)
-    ctx_mgr = connect_fn if connect_fn is not None else _connect
-    with ctx_mgr() as server:
-        return _read_backups(server, clean_id)
+    if connect_fn is not None:
+        with connect_fn() as server:
+            return _read_backups(server, clean_id, cache=False)
+    return _read_backups(None, clean_id, force_refresh=force_refresh)
 
 
-def _read_backups(server, clean_id: str) -> List[Dict]:
+def _branch_indexes(server, force_refresh: bool) -> tuple[Dict, Dict]:
+    """Share active scans with list_codex_sessions and coalesce concurrent detail reads."""
+    requested = time.monotonic()
+    with _REFRESH_LOCK:
+        for _attempt in range(2):  # Retry once if a write raced a long multi-page scan.
+            with _CACHE_LOCK:
+                generation = _cache_generation()
+                state = _CODEX_LIST_CACHE
+                cutoff = requested if force_refresh else time.monotonic() - _BACKUP_CACHE_TTL_SEC
+                live = state.get("branches") if state["ts"] is not None and state["ts"] > cutoff else None
+                archived = state.get("archived") if state.get("archive_ts", -1) > cutoff else None
+                if live is not None and archived is not None:
+                    return live, archived
+
+            # Never hold _CACHE_LOCK across RPCs or publish an incomplete scan.
+            update = {}
+            with (_connect() if server is None else nullcontext(server)) as rpc:
+                if live is None:
+                    items, live = _scan_threads(rpc)
+                    update.update(ts=time.monotonic(), items=items, branches=live)
+                if archived is None:
+                    _, archived = _scan_threads(rpc, archived=True)
+                    update.update(archive_ts=time.monotonic(), archived=archived)
+            with _CACHE_LOCK:
+                if generation == _cache_generation():
+                    state.update(update)
+                    return live, archived
+    raise CodexCutError("读取备份期间会话已变化，请刷新。", code="state_changed")
+
+
+def _read_backups(server, clean_id: str, *, force_refresh: bool = False, cache: bool = True) -> List[Dict]:
+    if cache:
+        indexes = _branch_indexes(server, force_refresh)
+    else:
+        # An explicitly supplied transport may belong to a different account.
+        indexes = (_scan_threads(server)[1], _scan_threads(server, archived=True)[1])
     found: Dict[str, Dict] = {}
-    for arch in (False, True):
-        for row in _threads(server, archived=arch):
-            if row.get("forkedFromId") != clean_id:
-                continue
-            bid = row["id"]
+    for index in indexes:
+        for bid, row in index.get(clean_id, {}).items():
             if bid in found:
                 continue
             updated_ms = _to_ms(row.get("updatedAt"))
@@ -935,7 +1039,8 @@ def check_codex_health(
                 "can_auto_clean_zombies": False,
             }
         turns = [{"status": t.get("status")} for t in _iter_turns(server, clean_id, "summary")]
-        return _read_health(server, info, turns, len(_read_backups(server, clean_id)), orca_links)
+        backups = _read_backups(server, clean_id, cache=connect_fn is None)
+        return _read_health(server, info, turns, len(backups), orca_links)
 
 
 def _read_health(

@@ -1,4 +1,4 @@
-"""Read-only discovery of Orca Antigravity sessions and standalone Antigravity sessions."""
+"""Read-only session discovery and host status for the local UI."""
 
 from __future__ import annotations
 
@@ -6,14 +6,67 @@ import datetime
 import json
 import os
 import sqlite3
+import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from .config import AGY_DATA_DIR, ORCA_DATA_DIR, find_conflicting_processes
-from .codex_engine import find_codex_session, list_codex_sessions
+from .config import AGY_DATA_DIR, CREATE_NO_WINDOW, ORCA_DATA_DIR, find_conflicting_processes, host_process_filter
+from .codex_engine import CODEX_PROCESS_FILTER, find_codex_on_path, find_codex_session, list_codex_sessions
 from .proto_wire import extract_step_timestamp
 from .orca_journal import read_orca_session_records
+
+
+def _windows_live_counts(check_package: bool) -> dict:
+    """One CIM snapshot for the status bar. Command lines stay in PowerShell."""
+    root = Path(os.environ.get("SystemRoot", ""))
+    if not root.is_absolute():
+        raise OSError("SystemRoot unavailable")
+    ps = root / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    script = (
+        "$counts = @{orca=0; antigravity=0; codex=0}; "
+        "Get-CimInstance Win32_Process -Property Name,CommandLine -ErrorAction Stop | ForEach-Object { "
+        f"if ({host_process_filter('orca')}) {{ $counts.orca++ }} "
+        f"elseif ({host_process_filter('antigravity')}) {{ $counts.antigravity++ }} "
+        f"elseif ({CODEX_PROCESS_FILTER}) {{ $counts.codex++ }} "
+        "}; "
+    )
+    if check_package:
+        # Same packaged install as find_codex_exe, without another powershell.exe.
+        script += (
+            "try { $dir = (Get-AppxPackage -Name OpenAI.Codex -ErrorAction Stop | "
+            "Select-Object -First 1).InstallLocation; "
+            "if ($dir) { $counts.packaged = Test-Path -PathType Leaf -LiteralPath "
+            "(Join-Path $dir 'app\\resources\\codex.exe') } } catch {}; "
+        )
+    proc = subprocess.run(
+        [str(ps), "-NoProfile", "-NonInteractive", "-Command", script + "$counts | ConvertTo-Json -Compress"],
+        capture_output=True, encoding="utf-8", errors="replace", timeout=10, creationflags=CREATE_NO_WINDOW,
+    )
+    counts = json.loads(proc.stdout) if not proc.returncode else None
+    if not isinstance(counts, dict) or any(
+        type(counts.get(key)) is not int or counts[key] < 0 for key in ("orca", "antigravity", "codex")
+    ):
+        raise ValueError("Invalid process counters")
+    return counts
+
+
+def probe_live_status() -> dict:
+    """Best-effort display only. Offline writes always query the host afresh."""
+    available = bool(find_codex_on_path())
+    counts = {"orca": 0, "antigravity": 0, "codex": 0}
+    live = {"codex_available": available}
+    if os.name == "nt":
+        try:
+            counts = _windows_live_counts(check_package=not available)
+            live["codex_available"] = available or counts.get("packaged") is True
+        except (OSError, subprocess.TimeoutExpired, ValueError):
+            # A failed probe must not show "exited" or block listing sessions.
+            live["unknown"] = True
+    for name in ("orca", "antigravity", "codex"):
+        live[name + "_count"] = counts[name]
+        live[name] = bool(counts[name])
+    return live
 
 
 def _ro_connect(db_path: Path) -> sqlite3.Connection:

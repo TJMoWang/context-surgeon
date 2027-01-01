@@ -24,7 +24,7 @@ from engine.config import (  # noqa: E402
     find_conflicting_processes,
     get_python_exe,
 )
-from engine.job_guard import job_file, managed_snapshot, validate_options
+from engine.job_guard import job_file, managed_snapshot, operation_lock, validate_options
 from engine.adapters import (  # noqa: E402
     create_snapshot as adapter_create_snapshot,
     find_session_by_key,
@@ -229,14 +229,15 @@ def main() -> None:
             payload = json.loads(args.payload_json)
             validate_options(payload)
             try:
-                res = execute_codex_action(
-                    str(payload.get("id") or payload.get("conv_id") or ""),
-                    keep_turns=int(payload["keep_turns"]),
-                    mode=str(payload.get("mode") or "revert"),
-                    make_backup=bool(payload.get("make_backup", False)),
-                    restore_archived=bool(payload.get("restore_archived", False)),
-                    expected_turn_ids=payload.get("expected_turn_ids"),
-                )
+                with operation_lock("codex"):
+                    res = execute_codex_action(
+                        str(payload.get("id") or payload.get("conv_id") or ""),
+                        keep_turns=int(payload["keep_turns"]),
+                        mode=str(payload.get("mode") or "revert"),
+                        make_backup=bool(payload.get("make_backup", False)),
+                        restore_archived=bool(payload.get("restore_archived", False)),
+                        expected_turn_ids=payload.get("expected_turn_ids"),
+                    )
                 out_json(res)
             except CodexCutError as ce:
                 out_json({"ok": False, "code": ce.code, "error": str(ce)})

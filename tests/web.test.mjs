@@ -27,16 +27,23 @@ function mockApi() {
     thinking_preview: '模拟', thinking_highlight_spans: [[0, 1, '标记', '"><img src=x>']],
   }))
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
-  const state = window.mock = { delay, writes: 0, polls: 0, unexpected: [], reviews: [], endpoint: 'http://127.0.0.1:8080/v1' }
-  window.confirm = msg => { state.msg = msg; return !!state.allow }
+  const state = window.mock = {
+    delay, writes: 0, polls: 0, liveCalls: 0, live: {}, confirms: [], unexpected: [], reviews: [],
+    endpoint: 'http://127.0.0.1:8080/v1',
+    config: () => ({ enabled: true, base_url: state.endpoint, max_turns_batch: 10 }),
+    judge: null,
+  }
+  window.confirm = msg => { state.msg = msg; state.confirms.push(msg); return !!state.allow }
   // Deliberately ignore abort signals to exercise out-of-order completion.
   window.fetch = async (route, opts = {}) => {
     const url = new URL(route, 'https://mock.invalid')
     const key = url.searchParams.get('key')
-    const { keep_turns, mode, sync_orca } = JSON.parse(opts.body || '{}')
+    const body = JSON.parse(opts.body || '{}')
+    const { keep_turns, mode, sync_orca } = body
     let result = {}
     switch (url.pathname) {
-      case '/api/ping': case '/api/live': break
+      case '/api/ping': break
+      case '/api/live': state.liveCalls++; result = { live: state.live }; break
       case '/api/sessions': result = { sessions }; break
       case '/api/session':
         if (key === 'orca:1') await delay(40)
@@ -49,12 +56,13 @@ function mockApi() {
           needs_orca_offline: mode === 'revert' && sync_orca, orca: { delete_items: 1 } } }
         break
       case '/api/judge/config':
-        result = { config: { enabled: true, base_url: state.endpoint, max_turns_batch: 10 } }
+        result = { config: await state.config(opts.signal) }
         break
       case '/api/judge/run':
-        state.reviews.push(JSON.parse(opts.body))
+        state.reviews.push(body)
+        if (state.judge) { result = await state.judge(body, opts.signal); break }
         await delay(40)
-        result = { results: { 1: { ok: true, suspect: true, reason: 'mock' } } }
+        result = { results: { [body.turn_indices?.[0] ?? 1]: { ok: true, suspect: true, reason: 'mock' } } }
         break
       case '/api/execute': state.writes++; result = { job_id: 'mock' }; break
       case '/api/job':
@@ -118,13 +126,143 @@ async function checkWeb() {
   return innerWidth
 }
 
-test('offline web UI, asynchronous previews and job errors', { skip: !chrome && 'Set CHROME_BIN to a Chromium executable to run this test' }, () => {
+async function checkBatch() {
+  const $ = selector => document.querySelector(selector)
+  const check = (ok, message) => { if (!ok) throw Error(message) }
+  const state = window.mock
+  const tick = () => state.delay(10)
+  const batch = $('#btnAiBatch'), idle = batch.textContent
+  const calls = []
+  state.config = () => ({ enabled: true, base_url: state.endpoint, max_turns_batch: 2 })
+  state.judge = (body, signal) => new Promise(resolve => {
+    const i = body.turn_indices[0]
+    calls.push({ ...body, signal, finish: (suspect, error) => resolve({
+      ok: true,
+      results: { [i]: error ? { ok: false, error } : { ok: true, suspect, reason: 'hit ' + i } },
+      errors: error ? [{ turn_index: i, error }] : [],
+    }) })
+  })
+  const sessions = [
+    { key: 'orca:0', title: '0', step_count: 13 },
+    { key: 'orca:3', title: '3', step_count: 13 },
+  ]
+  const turns = [10, 11, 12, 13].map(turn_index => ({
+    turn_index, turn_id: 't' + turn_index, user_text: 'u',
+    assistant_text: turn_index === 11 ? '' : 'reply ' + turn_index,
+    thinking_preview: 'mock thought',
+  }))
+  const baseFetch = window.fetch
+  window.fetch = (route, opts) => {
+    const url = new URL(route, 'https://mock.invalid')
+    if (url.pathname === '/api/sessions') return Promise.resolve({ ok: true, json: async () => ({ ok: true, sessions }) })
+    if (url.pathname === '/api/session') return Promise.resolve({
+      ok: true, json: async () => ({ ok: true, session: sessions.find(s => s.key === url.searchParams.get('key')), timeline: { turns }, health: { ok: true } }),
+    })
+    return baseFetch(route, opts)
+  }
+
+  await tick()
+  $('[data-key="orca:0"]').click()
+  await tick()
+  // Cancel on OSS confirmation dialog -> zero requests sent
+  state.allow = false
+  batch.click()
+  await tick()
+  check(state.confirms.length === 1 && state.confirms[0].includes(state.endpoint) && calls.length === 0, 'batch confirm cancellation')
+
+  // Allow once -> sequential batch runs with ONE confirm and confirmed_base_url on each call
+  state.allow = true
+  batch.click()
+  await tick()
+  check(state.confirms.length === 2 && calls.length === 1 && String(calls[0].turn_indices) === '12' && calls[0].confirmed_base_url === state.endpoint, 'sequential batch start')
+  check(batch.textContent.includes('(0/2)') && $('[data-judge="10"]').disabled, 'progress & disabled single')
+  const think = $('[data-turn="12"] details.think')
+  think.open = true
+  calls[0].finish(true)
+  await tick()
+  check(calls.length === 2 && String(calls[1].turn_indices) === '13' && calls[1].confirmed_base_url === state.endpoint && state.confirms.length === 2, 'single confirm for whole batch')
+  check(batch.textContent.includes('(1/2)') && $('[data-turn="12"]').textContent.includes('hit 12') && think.open, 'incremental highlight keeps state')
+  batch.click()
+  await tick()
+  check(calls[1].signal.aborted && batch.textContent === idle && $('#toast').textContent.includes('保留已完成的 1 轮'), 'stop keeps completed turn')
+  calls[1].finish(true)
+  await tick()
+  check(!$('[data-turn="13"]')?.textContent.includes('hit 13'), 'aborted late response ignored')
+
+  // Switch session mid-flight cancels old batch without polluting target session
+  batch.click()
+  await tick()
+  $('[data-key="orca:3"]').click()
+  await tick()
+  check(calls[2].signal.aborted && batch.textContent === idle, 'session switch aborts')
+  $('#btnOnlySafety').click()
+  batch.click()
+  await tick()
+  calls[2].finish(true)
+  calls[3].finish(true)
+  await tick()
+  check($('.turn-card')?.dataset.turn === '12' && batch.textContent.includes('(1/2)'), 'live filtered hits')
+  calls[4].finish(false)
+  await tick()
+  check(calls.length === 5 && calls[4].key === 'orca:3' && String(calls[4].turn_indices) === '13', 'sequential completion')
+  check(batch.textContent === idle && $('#toast').textContent.includes('检出 1 轮'), 'batch summary')
+  $('[data-key="orca:0"]').click()
+  await tick()
+  check($('.turn-card')?.dataset.turn === '12' && !$('[data-turn="13"]'), 'no stale cache after returning')
+
+  let started = 0
+  state.config = () => ({ enabled: true, base_url: state.endpoint })
+  for (const error of ['连接 AI 复检端点失败（URLError）', 'HTTP 401', 'HTTP 404']) {
+    const before = started
+    state.judge = async ({ turn_indices: [i], confirmed_base_url }) => {
+      started++
+      check(i === 10 && confirmed_base_url === state.endpoint, 'default limit & confirmed_base_url')
+      return { ok: true, results: { [i]: { ok: false, error } }, errors: [{ turn_index: i, error }] }
+    }
+    batch.click()
+    await tick()
+    check(started === before + 1 && batch.textContent === idle && $('#toast').textContent.includes(error), 'fail fast ' + error)
+  }
+  let configSignal, releaseConfig
+  state.config = signal => new Promise(resolve => { configSignal = signal; releaseConfig = resolve })
+  batch.click()
+  batch.click()
+  releaseConfig({ enabled: true, base_url: state.endpoint, max_turns_batch: 10 })
+  await tick()
+  check(configSignal.aborted && started === 3 && batch.textContent === idle, 'cancel config lookup')
+
+  state.config = () => ({ enabled: false })
+  batch.click()
+  await tick()
+  check(started === 3 && batch.textContent === idle && $('#toast').textContent.includes('配置并启用'), 'disabled config')
+
+  const visibility = hidden => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }
+  const before = state.liveCalls
+  visibility(true)
+  await state.delay(6100)
+  check(state.liveCalls === before, 'skip polling in hidden document')
+  state.live = { unknown: true }
+  visibility(false)
+  check(state.liveCalls === before + 1, 'refresh on visibility')
+  await tick()
+  check($('#lblOrca').textContent.includes('状态未知'), 'failed process query must not imply exit')
+  state.live = { orca: true, orca_count: 2 }
+  await state.delay(6100)
+  check(state.liveCalls === before + 2 && $('#lblOrca').textContent.includes('(2)') && !state.unexpected.length,
+    'resume one polling timer')
+  return innerWidth
+}
+
+function runWebTest(checkPage, budget = 5000) {
   const dir = mkdtempSync(join(tmpdir(), 'surgeon-web-'))
   try {
     const page = source.replace(/<link [^>]+>/g, '')
       .replace('<head>', '<head><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'nonce-mock\'; connect-src \'none\'">')
       .replace('<script>', () => '<script nonce="mock">(' + mockApi + ')();</script><script nonce="mock">')
-      .replace('</body>', () => '<script nonce="mock">(' + checkWeb + ')().then(value => parent.postMessage({value},"*"), e => parent.postMessage({error:String(e)},"*"))</script></body>')
+      .replace('</body>', () => '<script nonce="mock">(' + checkPage + ')().then(value => parent.postMessage({value},"*"), e => parent.postMessage({error:String(e)},"*"))</script></body>')
     const html = join(dir, 'mock.html')
     writeFileSync(html, '<!doctype html><meta charset="utf-8"><title>pending</title><body><script>' +
       'const results=[]; addEventListener("message", ({data})=>{ if(data.error) document.title=data.error;' +
@@ -134,7 +272,7 @@ test('offline web UI, asynchronous previews and job errors', { skip: !chrome && 
     const args = ['--headless', '--no-first-run', '--disable-default-apps', '--disable-sync',
       '--disable-background-networking', '--disable-extensions', '--no-default-browser-check',
       '--host-resolver-rules=MAP * ~NOTFOUND', '--proxy-server=127.0.0.1:1', '--proxy-bypass-list=<-loopback>',
-      '--user-data-dir=' + join(dir, 'profile'), '--window-size=1850,940', '--virtual-time-budget=5000',
+      '--user-data-dir=' + join(dir, 'profile'), '--window-size=1850,940', '--virtual-time-budget=' + budget,
       '--dump-dom', pathToFileURL(html).href]
     const { status, stdout, stderr } = spawnSync(chrome, args, { cwd: dir, windowsHide: true, timeout: 30000, encoding: 'utf8' })
     assert.equal(status, 0, stderr)
@@ -144,4 +282,8 @@ test('offline web UI, asynchronous previews and job errors', { skip: !chrome && 
     assert.match(basename(dir), /^surgeon-web-[a-z0-9]{6}$/i)
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
   }
-})
+}
+
+test('offline web UI, asynchronous previews and job errors', { skip: !chrome && 'Set CHROME_BIN to a Chromium executable to run this test' }, () => runWebTest(checkWeb))
+test('offline incremental AI review, cancellation, session isolation and live polling',
+  { skip: !chrome && 'Set CHROME_BIN to a Chromium executable to run this test' }, () => runWebTest(checkBatch, 15000))

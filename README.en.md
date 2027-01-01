@@ -110,13 +110,10 @@ The test suite generates 100% synthetic fixtures in a temporary directory and ne
 python tests/test_synthetic_e2e.py
 ```
 
-The command above runs the original six groups. For the full suite, use PowerShell to run each test file in a fresh process. UI tests require Node.js 22+ and Chrome or Edge. Set `CHROME_BIN` to select a browser.
+The command above runs the original six groups. To run the full Python and UI suites (UI tests require Node.js 22+ and Chrome or Edge; set `CHROME_BIN` to select a browser):
 
 ```powershell
-Get-ChildItem tests/test_*.py | ForEach-Object {
-    python -I -B -X utf8 $_.FullName
-    if ($LASTEXITCODE) { throw $_.Name }
-}
+python -I -B -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 node --test tests/web.test.mjs tests/panel.test.mjs
 ```
 

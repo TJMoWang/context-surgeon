@@ -110,13 +110,10 @@ orca plugin install .\orca-plugin --json
 python tests/test_synthetic_e2e.py
 ```
 
-上面的命令运行首版六组测试。要复查全部功能，请用 PowerShell 逐个启动测试进程。界面测试需要 Node.js 22+ 和 Chrome 或 Edge，也可用 `CHROME_BIN` 指定浏览器。
+上面的命令运行首版六组测试。要一次性复查全部 Python 测试和界面测试（界面测试需要 Node.js 22+ 和 Chrome 或 Edge，也可用 `CHROME_BIN` 指定浏览器）：
 
 ```powershell
-Get-ChildItem tests/test_*.py | ForEach-Object {
-    python -I -B -X utf8 $_.FullName
-    if ($LASTEXITCODE) { throw $_.Name }
-}
+python -I -B -X utf8 -m unittest discover -s tests -p "test_*.py" -v
 node --test tests/web.test.mjs tests/panel.test.mjs
 ```
 

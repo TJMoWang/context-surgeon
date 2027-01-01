@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import sys
+import unittest
 from contextlib import contextmanager, nullcontext
 from unittest.mock import patch
 from pathlib import Path
@@ -113,7 +114,7 @@ class FakeCodexServer:
         raise AssertionError(f"Unexpected RPC method: {method}")
 
 
-def test_1_three_tier_refusal_detection() -> None:
+def _check_three_tier_refusal_detection() -> None:
     print("=== TEST 1: Refusal detection and span integrity ===")
     # L1 structured hard signal
     r1 = analyze_safety("ordinary text", "", structured_signals=["官方风控 moderation 标记：flagged"])
@@ -155,7 +156,7 @@ def test_1_three_tier_refusal_detection() -> None:
     print("  [PASS] TEST 1")
 
 
-def test_2_mock_codex_rpc_safety_and_off_by_one() -> None:
+def _check_mock_codex_rpc_safety_and_off_by_one() -> None:
     print("=== TEST 2: Mock Codex RPC revert/fork/backup/busy/unarchive & off-by-one ===")
     srv = FakeCodexServer()
 
@@ -217,7 +218,7 @@ def test_2_mock_codex_rpc_safety_and_off_by_one() -> None:
     print("  [PASS] TEST 2")
 
 
-def test_3_codex_discovery_and_detail() -> None:
+def _check_codex_discovery_and_detail() -> None:
     print("=== TEST 3: Mock Codex discovery and thread detail ===")
     fake = FakeCodexServer()
     with patch.object(ce, "_connect", return_value=nullcontext(fake)), \
@@ -232,12 +233,16 @@ def test_3_codex_discovery_and_detail() -> None:
     print("  [PASS] TEST 3")
 
 
-def main() -> None:
-    test_1_three_tier_refusal_detection()
-    test_2_mock_codex_rpc_safety_and_off_by_one()
-    test_3_codex_discovery_and_detail()
-    print("\nALL 3 CODEX INTEGRATION TESTS PASSED!")
+class CodexIntegrationTests(unittest.TestCase):
+    def test_1_three_tier_refusal_detection(self) -> None:
+        _check_three_tier_refusal_detection()
+
+    def test_2_mock_codex_rpc_safety_and_off_by_one(self) -> None:
+        _check_mock_codex_rpc_safety_and_off_by_one()
+
+    def test_3_codex_discovery_and_detail(self) -> None:
+        _check_codex_discovery_and_detail()
 
 
 if __name__ == "__main__":
-    main()
+    unittest.main(verbosity=2)

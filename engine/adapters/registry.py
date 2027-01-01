@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, List, Optional
 
-from ..job_guard import operation_lock
+from ..job_guard import operation_locks
 from ..orca_journal import orca_provider
 from ..surgeon import list_snapshots as file_list_snapshots
 from .antigravity import AntigravityAdapter
@@ -93,7 +93,10 @@ def create_snapshot(key: str, label: str = "manual") -> Dict:
     adapter = get_adapter_for_key(key)
     if not adapter:
         raise FileNotFoundError(f"找不到会话：{key}")
-    with operation_lock(key.partition(":")[0]):
+    source = key.partition(":")[0]
+    # A hosted Codex snapshot resolves the Orca session and writes a Codex fork.
+    sources = ("codex", "orca") if source == "orca" and adapter.name == "codex" else (source,)
+    with operation_locks(*sources):
         return adapter.create_snapshot(key, label=label)
 
 

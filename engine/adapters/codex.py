@@ -311,7 +311,7 @@ class CodexAdapter(SessionAdapter):
         session_ref = self.find_session(key)
         if not session_ref:
             return []
-        items = list_codex_backups(session_ref["conv_id"])
+        items = list_codex_backups(session_ref["conv_id"], force_refresh=True)
         if session_ref.get("host") == "orca":
             items.extend(file_list_snapshots(session_key=key))
         return items
