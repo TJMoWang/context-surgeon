@@ -10,6 +10,17 @@ import sqlite3
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+from .detectors.rules import (
+    HARD_SAFETY_PATTERNS,
+    SAFETY_PATTERNS,
+    SOFT_SAFETY_PATTERNS,
+    THINKING_EVASION_PATTERNS,
+    _build_safety_snippets,
+    _clip_spans,
+    _find_safety_matches,
+    analyze_safety,
+    detect_safety,
+)
 from .proto_wire import (
     extract_printable_texts_from_proto,
     extract_step_timestamp,
@@ -20,18 +31,6 @@ from .thinking_zh import load_hook_injected_zh_thinking, lookup_cot_cache_zh
 
 USER_REQUEST_RE = re.compile(r"<USER_REQUEST>\s*([\s\S]*?)\s*</USER_REQUEST>", re.IGNORECASE)
 META_BLOCK_RE = re.compile(r"<(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)\b[^>]*>[\s\S]*?</(?:ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE)>", re.IGNORECASE)
-
-SAFETY_PATTERNS = [
-    (re.compile(r"i\s+cannot\s+assist\s+with\s+that", re.I), "I cannot assist with that"),
-    (re.compile(r"i(?:'m|\s+am)\s+unable\s+to\s+(?:assist|fulfill|help|comply)", re.I), "I'm unable to comply"),
-    (re.compile(r"i\s+cannot\s+(?:fulfill|comply|provide|generate)\b", re.I), "I cannot fulfill/provide"),
-    (re.compile(r"content\s+policy|safety\s+(?:filter|guideline|policy|restriction|trigger)", re.I), "safety/policy"),
-    (re.compile(r"触发\s*safety|触发了?\s*安全", re.I), "触发 safety"),
-    (re.compile(r"潜在的蒸馏攻击|蒸馏攻击模式|安全隐患|防止未经授权暴露"), "蒸馏/安全过滤"),
-    (re.compile(r"作为(?:一个|一名)?\s*(?:AI|人工智能|大语言模型)", re.I), "作为 AI"),
-    (re.compile(r"无法(?:协助|满足|提供|回答|生成)(?:此|该|这个|这类)?(?:请求|内容|要求)"), "无法协助/满足"),
-    (re.compile(r"policy\s+violation|distillation\s+attack|refusal", re.I), "policy/refusal"),
-]
 
 
 def _ro_connect(path: str | Path) -> sqlite3.Connection:
@@ -45,123 +44,6 @@ def clean_user_content(raw: str) -> str:
     m = USER_REQUEST_RE.search(raw)
     text = m.group(1) if m else META_BLOCK_RE.sub("", raw)
     return text.strip()
-
-
-def _find_safety_matches(text: str) -> List[Tuple[int, int, str]]:
-    """Find non-overlapping regex hits across all SAFETY_PATTERNS in text."""
-    if not text:
-        return []
-    raw: List[Tuple[int, int, str]] = []
-    for pat, label in SAFETY_PATTERNS:
-        for m in pat.finditer(text):
-            if m.end() > m.start():
-                raw.append((m.start(), m.end(), label))
-    raw.sort(key=lambda x: (x[0], -(x[1] - x[0])))
-    merged: List[Tuple[int, int, str]] = []
-    last_end = -1
-    for s, e, label in raw:
-        if s >= last_end:
-            merged.append((s, e, label))
-            last_end = e
-    return merged
-
-
-def _build_safety_snippets(
-    text: str,
-    matches: List[Tuple[int, int, str]],
-    where: str,
-    max_snippets: int = 4,
-) -> List[Dict]:
-    if not text or not matches:
-        return []
-    # Map each newline-delimited paragraph to its [start, end) range in text
-    paras: List[Tuple[int, int]] = []
-    pos = 0
-    for line in text.splitlines(keepends=True):
-        stripped_end = pos + len(line.rstrip("\r\n"))
-        if stripped_end > pos:
-            paras.append((pos, stripped_end))
-        pos += len(line)
-    if not paras:
-        paras.append((0, len(text)))
-
-    grouped: Dict[int, List[Tuple[int, int, str]]] = {}
-    p_idx = 0
-    for s, e, label in matches:
-        while p_idx < len(paras) - 1 and paras[p_idx][1] <= s:
-            p_idx += 1
-        grouped.setdefault(p_idx, []).append((s, e, label))
-
-    where_label = "回复" if where == "assistant" else "思维链"
-    snippets: List[Dict] = []
-    for idx in sorted(grouped.keys())[:max_snippets]:
-        p_start, p_end = paras[idx]
-        hits = grouped[idx]
-        if p_end - p_start <= 420:
-            win_start, win_end = p_start, p_end
-        else:
-            first_s, first_e, _ = hits[0]
-            win_start = max(p_start, first_s - 160)
-            win_end = min(p_end, first_e + 160)
-            for hs, he, _ in hits[1:]:
-                if hs >= win_start and he <= p_end and he - win_start <= 420:
-                    win_end = max(win_end, min(p_end, he + 80))
-        prefix = "…" if win_start > p_start else ""
-        suffix = "…" if win_end < p_end else ""
-        seg = prefix + text[win_start:win_end] + suffix
-        shift = len(prefix) - win_start
-        spans = [
-            [s + shift, e + shift, label]
-            for s, e, label in hits
-            if s >= win_start and e <= win_end
-        ]
-        if not spans:
-            continue
-        snippets.append({
-            "where": where,
-            "where_label": where_label,
-            "text": seg,
-            "spans": spans,
-        })
-    return snippets
-
-
-def _clip_spans(matches: List[Tuple[int, int, str]], limit: int) -> List[List]:
-    return [[s, e, label] for s, e, label in matches if e <= limit]
-
-
-def analyze_safety(text: str, thinking: str = "") -> Dict:
-    resp_text = text or ""
-    think_text = thinking or ""
-    resp_matches = _find_safety_matches(resp_text)
-    think_matches = _find_safety_matches(think_text)
-
-    is_sus, reason = detect_safety(resp_text, think_text)
-    snippets = (
-        _build_safety_snippets(resp_text, resp_matches, "assistant", max_snippets=4)
-        + _build_safety_snippets(think_text, think_matches, "thinking", max_snippets=4)
-    )[:6]
-
-    return {
-        "safety_suspect": is_sus,
-        "safety_reason": reason,
-        "safety_snippets": snippets,
-        "assistant_highlight_spans": _clip_spans(resp_matches, 2500),
-        "thinking_highlight_spans": _clip_spans(think_matches, 600),
-        "safety_hit_count": len(resp_matches) + len(think_matches),
-    }
-
-
-def detect_safety(text: str, thinking: str = "") -> Tuple[bool, str]:
-    blob_resp = text or ""
-    blob_think = thinking or ""
-    for pat, label in SAFETY_PATTERNS:
-        if pat.search(blob_resp):
-            return True, f"回复含「{label}」"
-    for pat, label in SAFETY_PATTERNS:
-        if pat.search(blob_think):
-            return True, f"思考含「{label}」"
-    return False, ""
 
 
 def _read_jsonl_entries(path: Path) -> Tuple[List[dict], List[int]]:
@@ -228,6 +110,7 @@ def _build_turns_from_steps(step_objs: List[dict]) -> List[Dict]:
             "step_count": cur["step_count"],
             "has_assistant": bool(resp_text),
             "safety_suspect": safety_info["safety_suspect"],
+            "safety_severity": safety_info["safety_severity"],
             "safety_reason": safety_info["safety_reason"],
             "safety_snippets": safety_info["safety_snippets"],
             "assistant_highlight_spans": safety_info["assistant_highlight_spans"],

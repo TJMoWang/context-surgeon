@@ -4,8 +4,8 @@
   "id": "context-surgeon",
   "publisher": "tjmowang",
   "name": "上下文手术台",
-  "version": "0.1.0",
-  "description": "真·原地截断 Orca 与独立版 Antigravity 会话（保留原会话 ID 与前文热上下文，同步清理 100KB chunks 分片、FTS 与 Orca 聊天流，自带时光机快照与僵尸体检）。",
+  "version": "0.1.1",
+  "description": "在 Orca 侧边栏预览和截断 Antigravity 与 Codex 会话，检查日志分片，创建本地快照或 Codex 备份分支。",
   "license": "MIT",
   "engines": {
     "orca": ">=1.4.248"

@@ -11,11 +11,13 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .config import AGY_DATA_DIR, ORCA_DATA_DIR, find_conflicting_processes
+from .codex_engine import find_codex_session, list_codex_sessions
 from .proto_wire import extract_step_timestamp
+from .orca_journal import read_orca_session_records
 
 
 def _ro_connect(db_path: Path) -> sqlite3.Connection:
-    uri = "file:" + str(db_path).replace("\\", "/") + "?mode=ro"
+    uri = db_path.absolute().as_uri() + "?mode=ro"
     return sqlite3.connect(uri, uri=True, timeout=10.0)
 
 
@@ -137,105 +139,91 @@ def discover_orca_sessions(orca_data_dir: Path = ORCA_DATA_DIR, check_live: bool
                     if slot in p["cmd_preview"]:
                         live_pids_by_slot[slot] = True
 
-    conn = _ro_connect(orca_db)
-    try:
-        rows = conn.execute("SELECT session_id, record_json FROM agent_session_records").fetchall()
-        for sid, rj in rows:
-            try:
-                rec = json.loads(rj)
-            except Exception:
-                continue
-            if rec.get("provider") != "antigravity":
-                continue
-            chain = rec.get("providerHandleChain") or []
-            native_id = chain[-1].get("handle", {}).get("nativeId", "") if chain else ""
-            if not native_id:
-                continue
-            slot = conv_to_slot.get(native_id, "")
-            if not slot:
-                continue
+    for row in read_orca_session_records(orca_data_dir, provider="antigravity"):
+        sid, rec = row["session_id"], row["record"]
+        chain = rec.get("providerHandleChain")
+        if not isinstance(chain, list) or not chain or not isinstance(chain[-1], dict):
+            continue
+        handle = chain[-1].get("handle")
+        native_id = handle.get("nativeId") if isinstance(handle, dict) else None
+        if not isinstance(native_id, str) or not native_id:
+            continue
+        slot = conv_to_slot.get(native_id, "")
+        if not slot:
+            continue
 
-            slot_dir = agy_root / slot
-            agy_db = slot_dir / "conversations" / f"{native_id}.db"
-            if not agy_db.exists():
-                continue
+        slot_dir = agy_root / slot
+        agy_db = slot_dir / "conversations" / f"{native_id}.db"
+        if not agy_db.exists():
+            continue
 
-            logs_dir = slot_dir / "brain" / native_id / ".system_generated" / "logs"
-            stats = _read_agy_db_quick_stats(agy_db)
+        logs_dir = slot_dir / "brain" / native_id / ".system_generated" / "logs"
+        stats = _read_agy_db_quick_stats(agy_db)
 
-            chat_state = conn.execute(
-                "SELECT epoch, last_sequence, last_activity_at FROM journal_chat_state WHERE session_id = ?",
-                (sid,),
-            ).fetchone()
-            epoch = str(chat_state[0]) if chat_state else ""
-            last_seq = int(chat_state[1]) if chat_state and chat_state[1] is not None else 0
-            last_act = int(chat_state[2]) if chat_state and chat_state[2] else 0
-
-            item_stats = conn.execute(
-                "SELECT COUNT(*), MAX(ordinal) FROM journal_items WHERE session_id = ? AND epoch = ?",
-                (sid, epoch),
-            ).fetchone() if epoch else (0, 0)
-
+        epoch = row["epoch"]
+        try:
             mtime_ms = int(agy_db.stat().st_mtime * 1000)
-            last_ms = max(last_act, int(rec.get("updatedAt") or 0), stats["last_ts_ms"], mtime_ms)
-            title = (
-                rec.get("conversationName")
-                or (rec.get("providerConversationTitle") or {}).get("title")
-                or native_id[:8]
-            )
-            workspace = (rec.get("location") or {}).get("workspaceId", "")
-            if "::" in workspace:
-                workspace = workspace.split("::", 1)[1]
+        except FileNotFoundError:
+            continue
+        try:
+            updated = int(rec.get("updatedAt") or 0)
+        except (TypeError, ValueError, OverflowError):
+            updated = 0
+        last_ms = max(row["last_activity_at"], updated, stats["last_ts_ms"], mtime_ms)
+        meta = rec.get("providerConversationTitle")
+        title = str(rec.get("conversationName") or (meta.get("title") if isinstance(meta, dict) else "") or native_id[:8])
+        location = rec.get("location")
+        workspace = str(location.get("workspaceId") or "") if isinstance(location, dict) else ""
+        if "::" in workspace:
+            workspace = workspace.split("::", 1)[1]
 
-            tr_path = logs_dir / "transcript.jsonl"
-            tr_full_path = logs_dir / "transcript_full.jsonl"
-            has_tr = tr_full_path.exists() or tr_path.exists()
+        tr_path = logs_dir / "transcript.jsonl"
+        tr_full_path = logs_dir / "transcript_full.jsonl"
+        has_tr = tr_full_path.exists() or tr_path.exists()
 
-            # Check live lease status
-            lease = rec.get("lease") or {}
-            is_live = live_pids_by_slot.get(slot, False) if check_live else (lease.get("claimStatus") == "live")
+        # Check live lease status
+        lease = rec.get("lease") if isinstance(rec.get("lease"), dict) else {}
+        is_live = live_pids_by_slot.get(slot, False) if check_live else (lease.get("claimStatus") == "live")
 
-            paths = SessionPaths(
-                source="orca",
-                key=f"orca:{sid}",
-                title=title,
-                conv_id=native_id,
-                agy_db=str(agy_db),
-                conv_summaries_db=str(slot_dir / "conversation_summaries.db"),
-                transcript=str(tr_path),
-                transcript_full=str(tr_full_path),
-                chunks_transcript=str(logs_dir / "chunks" / "transcript"),
-                chunks_transcript_full=str(logs_dir / "chunks" / "transcript_full"),
-                steps_dir=str(slot_dir / "brain" / native_id / ".system_generated" / "steps"),
-                orca_session_id=sid,
-                orca_epoch=epoch,
-                orca_db=str(orca_db),
-                slot_hash=slot,
-                workspace=workspace,
-            )
+        paths = SessionPaths(
+            source="orca",
+            key=f"orca:{sid}",
+            title=title,
+            conv_id=native_id,
+            agy_db=str(agy_db),
+            conv_summaries_db=str(slot_dir / "conversation_summaries.db"),
+            transcript=str(tr_path),
+            transcript_full=str(tr_full_path),
+            chunks_transcript=str(logs_dir / "chunks" / "transcript"),
+            chunks_transcript_full=str(logs_dir / "chunks" / "transcript_full"),
+            steps_dir=str(slot_dir / "brain" / native_id / ".system_generated" / "steps"),
+            orca_session_id=sid,
+            orca_epoch=epoch,
+            orca_db=str(orca_db),
+            slot_hash=slot,
+            workspace=workspace,
+        )
 
-            sessions.append({
-                "key": paths.key,
-                "source": "orca",
-                "title": title,
-                "conv_id": native_id,
-                "orca_session_id": sid,
-                "orca_epoch": epoch,
-                "orca_item_count": int(item_stats[0] or 0),
-                "orca_last_seq": last_seq,
-                "slot_hash": slot,
-                "step_count": stats["step_count"],
-                "max_step_idx": stats["max_idx"],
-                "db_size": agy_db.stat().st_size,
-                "last_modified_ms": last_ms,
-                "last_modified": _iso_from_ms(last_ms),
-                "workspace": workspace,
-                "has_transcript": has_tr,
-                "is_live": is_live,
-                "paths": paths.to_dict(),
-            })
-    finally:
-        conn.close()
+        sessions.append({
+            "key": paths.key,
+            "source": "orca",
+            "title": title,
+            "conv_id": native_id,
+            "orca_session_id": sid,
+            "orca_epoch": epoch,
+            "orca_item_count": row["item_count"],
+            "orca_last_seq": row["last_sequence"],
+            "slot_hash": slot,
+            "step_count": stats["step_count"],
+            "max_step_idx": stats["max_idx"],
+            "db_size": agy_db.stat().st_size,
+            "last_modified_ms": last_ms,
+            "last_modified": _iso_from_ms(last_ms),
+            "workspace": workspace,
+            "has_transcript": has_tr,
+            "is_live": is_live,
+            "paths": paths.to_dict(),
+        })
     return sessions
 
 
@@ -345,10 +333,14 @@ def list_all_sessions(
     orca_data_dir: Path = ORCA_DATA_DIR,
     agy_data_dir: Path = AGY_DATA_DIR,
     check_live: bool = False,
+    include_codex: bool = True,
+    refresh_codex: bool = False,
 ) -> List[Dict]:
     items = discover_orca_sessions(orca_data_dir, check_live=check_live) + discover_standalone_sessions(
         agy_data_dir, check_live=check_live
     )
+    if include_codex:
+        items.extend(list_codex_sessions(force_refresh=refresh_codex))
     items.sort(key=lambda x: x.get("last_modified_ms", 0), reverse=True)
     return items
 
@@ -358,7 +350,9 @@ def find_session_by_key(
     orca_data_dir: Path = ORCA_DATA_DIR,
     agy_data_dir: Path = AGY_DATA_DIR,
 ) -> Optional[Dict]:
-    for s in list_all_sessions(orca_data_dir, agy_data_dir, check_live=False):
+    if key.startswith("codex:"):
+        return find_codex_session(key[6:])
+    for s in list_all_sessions(orca_data_dir, agy_data_dir, check_live=False, include_codex=False):
         if s["key"] == key:
             return s
     return None

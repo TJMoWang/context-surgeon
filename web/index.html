@@ -4,9 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>上下文手术台 · Context Surgeon</title>
-  <link rel="icon" href="/favicon.ico" />
-  <link rel="icon" type="image/png" href="/icon.png" />
-  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2" />
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+  <link rel="icon" type="image/png" href="/icon.png?v=2" />
+  <link rel="manifest" href="/manifest.json?v=2" />
   <style>
     :root {
       color-scheme: dark;
@@ -19,11 +20,11 @@
       --border-strong: rgba(255, 255, 255, 0.16);
       --text: #eef1f7;
       --text-2: #c5ccd9;
-      --muted: #8690a3;
-      --accent: #60a5fa;
+      --muted: #a4aec1;
+      --accent: #82baff;
       --accent-soft: rgba(96, 165, 250, 0.14);
       --accent-border: rgba(96, 165, 250, 0.36);
-      --orca: #a78bfa;
+      --orca: #c0adff;
       --orca-soft: rgba(167, 139, 250, 0.15);
       --agy: #38bdf8;
       --agy-soft: rgba(56, 189, 248, 0.15);
@@ -31,7 +32,7 @@
       --ok-soft: rgba(52, 211, 153, 0.14);
       --warn: #fbbf24;
       --warn-soft: rgba(251, 191, 36, 0.14);
-      --danger: #f87171;
+      --danger: #ff969b;
       --danger-soft: rgba(248, 113, 113, 0.14);
       --danger-border: rgba(248, 113, 113, 0.42);
       --shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
@@ -50,19 +51,19 @@
       --border-strong: #cbd5e1;
       --text: #0f172a;
       --text-2: #334155;
-      --muted: #64748b;
-      --accent: #2563eb;
+      --muted: #52627a;
+      --accent: #1d4ed8;
       --accent-soft: rgba(37, 99, 235, 0.10);
       --accent-border: rgba(37, 99, 235, 0.30);
-      --orca: #7c3aed;
+      --orca: #6733cc;
       --orca-soft: rgba(124, 58, 237, 0.10);
-      --agy: #0284c7;
+      --agy: #036298;
       --agy-soft: rgba(2, 132, 199, 0.10);
-      --ok: #059669;
+      --ok: #047553;
       --ok-soft: rgba(5, 150, 105, 0.10);
-      --warn: #d97706;
+      --warn: #925700;
       --warn-soft: rgba(217, 119, 6, 0.12);
-      --danger: #dc2626;
+      --danger: #b91c1c;
       --danger-soft: rgba(220, 38, 38, 0.08);
       --danger-border: rgba(220, 38, 38, 0.35);
       --shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
@@ -72,112 +73,165 @@
       margin: 0; padding: 0; height: 100%; overflow: hidden;
       background: var(--bg); color: var(--text); font-family: var(--font); font-size: 13px;
     }
-    .app { display: grid; grid-template-columns: 320px 1fr; grid-template-rows: 54px 1fr; height: 100vh; }
+    .app {
+      display: grid; grid-template-columns: clamp(260px, 23vw, 340px) minmax(0, 1fr);
+      grid-template-rows: auto minmax(0, 1fr); height: 100vh; height: 100dvh;
+      overflow: auto; font-variant-numeric: tabular-nums;
+    }
     header {
       grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between;
-      padding: 0 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border); gap: 12px;
+      padding: 10px 16px; background: var(--bg-panel); border-bottom: 1px solid var(--border); gap: 10px;
+      flex-wrap: wrap;
     }
     .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
     .brand-icon {
       width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
       background: linear-gradient(135deg, #6366f1, #0ea5e9); color: #fff; font-size: 15px;
     }
-    .live-pills { display: flex; gap: 8px; align-items: center; }
+    .live-pills { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .pill {
       display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
       font-size: 11.5px; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-2);
     }
     .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
     .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .header-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     button {
       font-family: inherit; font-size: 12px; border-radius: 8px; cursor: pointer;
       border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text);
-      padding: 6px 11px; transition: 0.14s ease; display: inline-flex; align-items: center; gap: 5px;
+      padding: 6px 10px; transition: background 0.14s ease; display: inline-flex; align-items: center; gap: 5px;
+      min-height: 32px; justify-content: center;
     }
     button:hover:not(:disabled) { background: var(--bg-hover); }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
-    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
-    button.danger { background: var(--danger); border-color: transparent; color: #fff; font-weight: 600; }
-    button.danger:hover:not(:disabled) { filter: brightness(1.08); }
+    button.primary { background: #2158ca; border-color: transparent; color: #fff; font-weight: 600; }
+    button.primary:hover:not(:disabled) { background: #1948ac; }
+    button.danger { background: #b91c1c; border-color: transparent; color: #fff; font-weight: 600; }
+    button.danger:hover:not(:disabled) { background: #991b1b; }
     button.ghost { border-color: transparent; background: transparent; color: var(--muted); }
     button.ghost:hover { color: var(--text); background: var(--bg-hover); }
-    button.sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+    button.sm { padding: 4px 8px; min-height: 28px; font-size: 12px; border-radius: 6px; }
+    button[data-cut]:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
+    button.cut-from:hover:not(:disabled) { color: var(--danger); border-color: var(--danger); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    input[type="checkbox"] { accent-color: #2158ca; }
+    input::placeholder { color: var(--muted); opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
     /* Sidebar */
     aside {
       background: var(--bg-panel); border-right: 1px solid var(--border);
-      display: flex; flex-direction: column; min-height: 0;
+      display: flex; flex-direction: column; min-height: 0; min-width: 0;
     }
     .side-controls { padding: 12px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; }
-    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: var(--bg-input); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--bg-input); padding: 3px; border-radius: 8px; border: 1px solid var(--border); }
     .tab { border: none; background: transparent; justify-content: center; padding: 5px 6px; font-size: 11.5px; color: var(--muted); border-radius: 6px; }
     .tab.active { background: var(--bg-card); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0,0,0,0.2); }
-    input[type="search"], input[type="text"], select {
+    input:not([type="checkbox"]), select {
       width: 100%; background: var(--bg-input); color: var(--text); border: 1px solid var(--border-strong);
-      border-radius: 8px; padding: 6px 10px; font-size: 12px; font-family: inherit; outline: none;
+      border-radius: 8px; padding: 7px 10px; font-size: 12px; font-family: inherit; min-width: 0;
     }
     input:focus, select:focus { border-color: var(--accent); }
-    .session-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+    .session-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .session-list, .turns-wrap, .modal-body { scrollbar-gutter: stable; scroll-padding-block: 8px; }
     .session-item {
       padding: 9px 10px; border-radius: 9px; border: 1px solid transparent; cursor: pointer;
-      display: flex; flex-direction: column; gap: 4px; transition: 0.12s;
+      display: flex; flex-direction: column; gap: 5px; flex: none; overflow-wrap: anywhere;
+      content-visibility: auto; contain-intrinsic-block-size: auto 42px;
     }
     .session-item:hover { background: var(--bg-hover); }
     .session-item.active { background: var(--accent-soft); border-color: var(--accent-border); }
-    .session-title { font-weight: 600; font-size: 12.5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .session-title { font-weight: 600; font-size: 13px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .session-meta { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); flex-wrap: wrap; }
     .badge {
       padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; letter-spacing: 0.02em;
     }
     .badge.orca { background: var(--orca-soft); color: var(--orca); }
     .badge.agy { background: var(--agy-soft); color: var(--agy); }
+    .badge.codex { background: rgba(20, 184, 166, 0.14); color: #2dd4bf; }
+    html[data-theme="light"] .badge.codex { background: rgba(13, 148, 136, 0.12); color: #0f655e; }
+    .badge.orca-codex { background: linear-gradient(90deg, var(--orca-soft), rgba(20, 184, 166, 0.22)); color: #c4b5fd; border: 1px solid rgba(45, 212, 191, 0.35); }
+    html[data-theme="light"] .badge.orca-codex { color: #5b21b6; }
+    .badge.semantic { background: rgba(168, 85, 247, 0.18); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.42); }
+    html[data-theme="light"] .badge.semantic { background: rgba(147, 51, 234, 0.12); color: #6b21a8; }
     .badge.warn { background: var(--warn-soft); color: var(--warn); }
     .badge.danger { background: var(--danger-soft); color: var(--danger); }
     .badge.ok { background: var(--ok-soft); color: var(--ok); }
 
     /* Main */
-    main { display: flex; flex-direction: column; min-height: 0; position: relative; }
+    main { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; }
     .session-header {
       padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--bg-panel);
-      display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px 14px; flex-wrap: nowrap;
     }
-    .sh-left { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-    .sh-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .sh-left { display: flex; flex-direction: column; gap: 4px; flex: 1 1 0; min-width: 0; overflow: hidden; }
+    .sh-title { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .sh-title .badge { flex-shrink: 0; }
+    #shTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
     .sh-sub { font-size: 11.5px; color: var(--muted); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sh-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .sh-actions { display: flex; gap: 6px; align-items: center; flex-wrap: nowrap; flex-shrink: 0; }
+    @media (max-width: 1080px) {
+      .session-header { flex-wrap: wrap; }
+      .sh-left { flex: 1 1 240px; }
+      .sh-actions { flex-wrap: wrap; flex-shrink: 1; max-width: 100%; margin-left: auto; justify-content: flex-end; }
+    }
+    .session-header, #healthBannerArea, .action-bar { flex: none; }
 
     .banner {
       margin: 10px 20px 0; padding: 10px 14px; border-radius: var(--radius);
       border: 1px solid var(--warn); background: var(--warn-soft);
-      display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px;
+      overflow-wrap: anywhere; line-height: 1.55;
     }
     .banner.error { border-color: var(--danger-border); background: var(--danger-soft); }
     .banner.ok { border-color: var(--ok); background: var(--ok-soft); }
 
-    .turns-wrap { flex: 1; overflow-y: auto; padding: 16px 20px 110px; display: flex; flex-direction: column; gap: 10px; }
+    .turns-wrap { flex: 1; min-height: 160px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
     .empty { margin: auto; text-align: center; color: var(--muted); line-height: 1.8; font-size: 13px; }
     .turn-card {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
-      padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; transition: 0.16s ease;
+      padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; flex: none;
+      overflow-wrap: anywhere; content-visibility: auto; contain-intrinsic-block-size: auto 230px;
     }
     .turn-card.safety { border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger); }
+    .turn-card.safety-soft { border-color: rgba(251, 191, 36, 0.42); box-shadow: inset 3px 0 0 var(--warn); }
+    .turn-card.safety-semantic { border-color: rgba(168, 85, 247, 0.52); box-shadow: inset 3px 0 0 #a855f7; }
+    mark.hl-semantic {
+      background: rgba(168, 85, 247, 0.28);
+      color: #f3e8ff;
+      border-bottom: 2px solid #a855f7;
+      border-radius: 3px;
+      padding: 0 3px;
+      font-weight: 600;
+    }
+    html[data-theme="light"] mark.hl-semantic {
+      background: rgba(147, 51, 234, 0.15);
+      color: #581c87;
+    }
+    .semantic-hits {
+      display: flex; flex-direction: column; gap: 6px;
+      padding: 8px 10px; border-radius: 8px;
+      border: 1px solid rgba(168, 85, 247, 0.45);
+      background: rgba(168, 85, 247, 0.11);
+      box-shadow: inset 3px 0 0 #a855f7;
+    }
+    .semantic-hits-title { font-size: 11px; font-weight: 700; color: #d8b4fe; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    html[data-theme="light"] .semantic-hits-title { color: #6b21a8; }
     .turn-card.pruned {
-      opacity: 0.42; border-color: var(--danger-border); border-style: dashed;
+      border-color: var(--danger-border); border-style: dashed;
       background: var(--danger-soft);
     }
     .turn-card.anchor { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
     .turn-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .turn-head-left { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
     .turn-idx { font-family: var(--mono); font-weight: 700; color: var(--text); }
-    .turn-actions { display: flex; gap: 6px; }
+    .turn-actions { display: flex; gap: 6px; flex-wrap: wrap; }
     .turn-user {
       padding: 8px 10px; border-radius: 7px; background: var(--bg-input); border: 1px solid var(--border);
       white-space: pre-wrap; word-break: break-word; line-height: 1.5; max-height: 180px; overflow-y: auto;
     }
     .turn-assistant {
-      white-space: pre-wrap; word-break: break-word; line-height: 1.55; color: var(--text-2);
+      white-space: pre-wrap; word-break: break-word; line-height: 1.65; color: var(--text-2);
       max-height: 220px; overflow-y: auto; padding-left: 2px;
     }
     details.think summary { cursor: pointer; font-size: 11px; color: var(--muted); user-select: none; }
@@ -227,15 +281,15 @@
 
     /* Sticky bottom action bar */
     .action-bar {
-      position: absolute; bottom: 0; left: 0; right: 0; padding: 12px 20px;
+      padding: 12px 20px; max-height: 45%; overflow-y: auto;
       background: var(--bg-panel); border-top: 1px solid var(--border-strong);
       display: none; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap;
-      box-shadow: 0 -8px 24px rgba(0,0,0,0.22);
+      box-shadow: 0 -5px 16px rgba(0,0,0,0.08);
     }
     .action-bar.visible { display: flex; }
-    .ab-info { display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+    .ab-info { display: flex; flex-direction: column; gap: 4px; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
     .ab-sub { color: var(--muted); font-size: 11.5px; font-family: var(--mono); }
-    .ab-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ab-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; justify-content: flex-end; max-width: 100%; }
     label.inline { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--text-2); cursor: pointer; }
 
     /* Drawers / Modals */
@@ -253,12 +307,17 @@
       padding: 14px 18px; border-bottom: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px;
     }
-    .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
-    .modal-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
+    .modal-body > * { flex: none; }
+    .modal-foot { padding: 12px 18px; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
     .snap-row {
       padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px;
       background: var(--bg-card); display: flex; justify-content: space-between; align-items: center; gap: 12px;
     }
+    .snap-row .badge { flex: none; max-width: 60%; }
+    .snap-row button { flex: none; }
+    .key-input { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .judge-limits { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
     .log-box {
       background: #0a0c10; color: #cbd5e1; border-radius: 8px; padding: 10px 12px;
       font-family: var(--mono); font-size: 11.5px; line-height: 1.6; max-height: 260px; overflow-y: auto; white-space: pre-wrap;
@@ -266,9 +325,43 @@
     .progress-phase { font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
     .toast {
       position: fixed; top: 64px; right: 20px; background: var(--bg-card); border: 1px solid var(--border-strong);
-      padding: 8px 14px; border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; z-index: 99; display: none;
+      padding: 10px 14px; border-radius: 8px; box-shadow: var(--shadow); font-size: 12px; z-index: 99; display: none;
+      max-width: min(420px, calc(100vw - 40px)); overflow-wrap: anywhere; line-height: 1.5; pointer-events: none;
     }
     .toast.visible { display: block; }
+    .toast.error { border-color: var(--danger); color: var(--danger); }
+    .empty button { margin-top: 10px; }
+    @media (max-width: 1160px) {
+      .live-pills { order: 1; flex-basis: 100%; }
+      .session-header, .turns-wrap, .action-bar { padding: 10px 12px; }
+      #healthBannerArea .banner { margin: 10px 12px 0; }
+    }
+    @media (max-width: 740px) {
+      .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto clamp(180px, 26vh, 260px) minmax(380px, 1fr); }
+      header { padding: 8px 10px; gap: 7px; }
+      .live-pills, .header-actions { gap: 4px; }
+      .header-actions button, .pill { padding: 4px 7px; }
+      aside { border-right: none; border-bottom: 1px solid var(--border-strong); }
+      .side-controls { padding: 6px 10px; gap: 5px; }
+      .session-list { padding: 5px 8px; }
+      .session-item { padding: 6px 8px; gap: 2px; }
+      .turn-card { padding: 10px; }
+      .session-header, .turns-wrap, .action-bar { padding: 8px 10px; gap: 8px; }
+      .turn-actions, .sh-actions { gap: 4px; }
+      .banner, .snap-row { flex-wrap: wrap; }
+      .backdrop { padding: 8px; }
+      .modal { max-height: 95dvh; }
+      .modal-head, .modal-body, .modal-foot { padding: 10px; }
+      .ab-controls { gap: 6px; }
+      .snap-row > div:first-child { width: 100%; }
+      .session-header { gap: 8px; }
+    }
+    @media (max-width: 500px) {
+      .header-actions { width: 100%; }
+      .header-actions button { flex-grow: 1; }
+      .live-pills { justify-content: space-between; }
+      .turn-actions button { flex-grow: 1; }
+    }
   </style>
 </head>
 <body>
@@ -281,8 +374,10 @@
       <div class="live-pills">
         <span class="pill"><span class="dot" id="dotOrca"></span><span id="lblOrca">Orca 检测中</span></span>
         <span class="pill"><span class="dot" id="lblAgyDot"></span><span id="lblAgy">Antigravity 检测中</span></span>
+        <span class="pill"><span class="dot" id="dotCodex"></span><span id="lblCodex">Codex 检测中</span></span>
       </div>
       <div class="header-actions">
+        <button id="btnJudgeCfg">⚙ AI 复检</button>
         <button id="btnSnapshots">🗂 快照保险箱</button>
         <button id="btnRefresh">↻ 刷新</button>
         <button id="btnTheme">🌗 主题</button>
@@ -291,14 +386,15 @@
 
     <aside>
       <div class="side-controls">
-        <div class="tabs" id="sourceTabs">
+        <div class="tabs" id="sourceTabs" role="group" aria-label="筛选会话来源">
           <button class="tab active" data-src="all">全部</button>
           <button class="tab" data-src="orca">Orca</button>
-          <button class="tab" data-src="antigravity">Antigravity</button>
+          <button class="tab" data-src="antigravity">AGY</button>
+          <button class="tab" data-src="codex">Codex</button>
         </div>
-        <input type="search" id="searchInput" placeholder="搜标题 / 会话 ID / 工作区…" />
+        <input type="search" id="searchInput" aria-label="搜索会话标题、会话 ID 或工作区" aria-keyshortcuts="/" placeholder="搜标题 / 会话 ID / 工作区…" title="按 / 聚焦搜索，按 ↓ 选择会话" />
       </div>
-      <div class="session-list" id="sessionList"></div>
+      <div class="session-list" id="sessionList" aria-label="会话列表" role="group"><div class="empty" role="status">正在读取会话…</div></div>
     </aside>
 
     <main>
@@ -311,7 +407,8 @@
           <div class="sh-sub" id="shSub"></div>
         </div>
         <div class="sh-actions">
-          <button id="btnOnlySafety" class="sm">⚠ 仅看疑似拒答</button>
+          <button id="btnOnlySafety" aria-pressed="false" class="sm">⚠ 仅看疑似拒答</button>
+          <button id="btnAiBatch" class="sm">🤖 AI 软拒复检</button>
           <button id="btnHealth" class="sm">🩺 体检</button>
           <button id="btnMakeSnap" class="sm">📸 存快照</button>
           <button id="btnSessionSnaps" class="sm">↺ 本会话快照</button>
@@ -319,23 +416,25 @@
       </div>
 
       <div id="healthBannerArea"></div>
-      <div class="turns-wrap" id="turnsWrap">
-        <div class="empty">← 从左侧挑一条 Orca 或 Antigravity 会话<br/>点任意一轮的「✂ 保留至此」或「🗑 切掉此轮及之后」，下方实时预览将切内容</div>
+      <div class="turns-wrap" id="turnsWrap" tabindex="0" aria-label="会话时间线" role="region">
+        <div class="empty">请选择一条 Orca、Antigravity 或 Codex 会话<br/>点任意一轮的「✂ 保留到此轮」「🗑 切掉此轮及之后」或「🌿 开分支」，下方实时预览</div>
       </div>
 
-      <div class="action-bar" id="actionBar">
-        <div class="ab-info">
+      <div class="action-bar" id="actionBar" role="region" aria-label="核对手术范围与操作">
+        <div class="ab-info" role="status">
           <div id="abHeadline"><strong>准备截断</strong></div>
           <div class="ab-sub" id="abDetail"></div>
         </div>
         <div class="ab-controls">
-          <select id="closeMode" style="width:auto">
+          <select id="closeMode" aria-label="关停方式" style="width:auto">
             <option value="auto">自动关停（超时强制结束）</option>
             <option value="manual">等待手动退出后执行</option>
           </select>
-          <label class="inline"><input type="checkbox" id="chkRestart" checked /> 完成后自动重启</label>
+          <label class="inline" id="lblRestart"><input type="checkbox" id="chkRestart" checked /> 完成后自动重启</label>
           <label class="inline" id="lblSyncOrca"><input type="checkbox" id="chkSyncOrca" checked /> 同步 Orca 聊天流</label>
+          <label class="inline" id="lblCodexBackup" style="display:none"><input type="checkbox" id="chkCodexBackup" /> 截断前自动建完整备份分支</label>
           <button id="btnCancelCut" class="ghost">取消</button>
+          <button id="btnCodexFork" style="display:none">🌿 开分支</button>
           <button id="btnExecuteCut" class="danger">✂ 执行原地截断</button>
         </div>
       </div>
@@ -376,7 +475,7 @@
         <button class="ghost sm" id="closeJobModal">✕</button>
       </div>
       <div class="modal-body">
-        <div class="progress-phase" id="jobPhase">等待中…</div>
+        <div class="progress-phase" id="jobPhase" role="status">等待中…</div>
         <div class="log-box" id="jobLogs"></div>
       </div>
       <div class="modal-foot">
@@ -385,7 +484,81 @@
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
+  <!-- Codex Busy Handoff Modal -->
+  <div class="backdrop" id="codexBusyModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>⏸ 原 Codex 会话正被占用</span>
+        <button class="ghost sm" id="closeCodexBusyModal">✕</button>
+      </div>
+      <div class="modal-body" id="codexBusyBody" style="line-height:1.65;font-size:12.5px"></div>
+      <div class="modal-foot">
+        <button id="cancelCodexBusy">取消</button>
+        <button id="confirmCodexBusy" class="danger">我已归档这一条，取消归档并继续截断</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Codex Result Modal -->
+  <div class="backdrop" id="codexResultModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>✅ Codex 操作已完成</span>
+        <button class="ghost sm" id="closeCodexResultModal">✕</button>
+      </div>
+      <div class="modal-body" id="codexResultBody" style="line-height:1.65;font-size:12.5px"></div>
+      <div class="modal-foot" id="codexResultFoot"></div>
+    </div>
+  </div>
+
+  <!-- Semantic Judge Config Modal -->
+  <div class="backdrop" id="judgeModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>🤖 AI 软拒 / 措辞降级复检配置</span>
+        <button class="ghost sm" id="closeJudgeModal">✕</button>
+      </div>
+      <div class="modal-body" style="gap:12px">
+        <div id="judgeProbeBox" role="status" class="banner" style="margin:0">正在读取配置…</div>
+        <label class="inline" style="font-size:12.5px">
+          <input type="checkbox" id="judgeEnabled" /> 启用 AI 复检（确认后向指定地址发送对话摘录，远程地址须用 HTTPS）
+        </label>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label for="judgeBaseUrl" style="font-size:11.5px;color:var(--muted)">Base URL（OpenAI 兼容，含 /v1）</label>
+          <input type="text" id="judgeBaseUrl" placeholder="http://127.0.0.1:8080/v1" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label for="judgeModel" style="font-size:11.5px;color:var(--muted)">模型 ID</label>
+          <input type="text" id="judgeModel" placeholder="填写端点提供的模型 ID" />
+        </div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label for="judgeApiKey" style="font-size:11.5px;color:var(--muted)">API Key（可选，本机明文保存。更换地址时会清除旧密钥）</label>
+          <div class="key-input">
+            <input type="password" id="judgeApiKey" autocomplete="off" spellcheck="false" placeholder="留空表示不修改或无需密钥" />
+            <button class="sm" id="toggleKey" aria-controls="judgeApiKey" aria-label="显示输入的密钥" aria-pressed="false">显示</button>
+          </div>
+          <label class="inline" id="lblJudgeClearKey" style="display:none;color:var(--muted)"><input type="checkbox" id="judgeClearKey" /> 清除已保存的 API Key</label>
+        </div>
+        <div class="judge-limits">
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label for="judgeMaxBatch" style="font-size:11.5px;color:var(--muted)">单次批量上限（轮）</label>
+            <input type="text" id="judgeMaxBatch" value="10" />
+          </div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label for="judgeTimeout" style="font-size:11.5px;color:var(--muted)">单轮超时（秒，冷加载建议 120）</label>
+            <input type="text" id="judgeTimeout" value="120" />
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnJudgeReprobe">🔍 重新探测本机</button>
+        <button id="closeJudgeModal2">取消</button>
+        <button id="btnJudgeSave" class="primary">💾 保存并测活</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script>
     (() => {
@@ -397,9 +570,30 @@
       let currentData = null;
       let onlySafety = false;
       let selectedKeepStep = null;
+      let selectedMode = 'revert';
       let currentPreview = null;
       let jobTimer = null;
       let loadedUiVersion = '';
+      let pendingCodexRetry = null;
+      const semanticResultsByKey = new Map();
+      let listSeq = 0, liveSeq = 0, sessionSeq = 0, previewSeq = 0;
+      let jobSeq = 0, snapSeq = 0, configSeq = 0;
+      let sessionRequest, previewRequest;
+      let writeBusy = false;
+      let judgeBusy = false;
+
+      function currentCaps() {
+        return currentData?.session?.capabilities || {};
+      }
+      function isCodexHarness(sess = currentData?.session) {
+        return (sess?.harness || sess?.source) === 'codex';
+      }
+      function getTurnSemantic(turn) {
+        const item = semanticResultsByKey.get(currentKey)?.get(turn.turn_index);
+        if (item && item.user === turn.user_text && item.reply === turn.assistant_text &&
+            item.think === turn.thinking_preview && item.id === turn.turn_id) return item.result;
+        return null;
+      }
 
       function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -410,18 +604,64 @@
         if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
         return (n / 1048576).toFixed(1) + ' MB';
       }
-      function toast(msg, ms = 2600) {
+      function toast(msg, ms = 2600, error = false) {
         const el = $('#toast');
         el.textContent = msg;
+        el.classList.toggle('error', error);
         el.classList.add('visible');
         clearTimeout(toast._t);
         toast._t = setTimeout(() => el.classList.remove('visible'), ms);
       }
 
+      // Keep focus on the topmost dialog, including delayed results opened over an existing dialog.
+      const dialogs = [];
+      function openDialog(id) {
+        const dialog = $('#' + id);
+        if (dialog.classList.contains('visible')) return;
+        const previous = dialogs.at(-1)?.dialog || $('.app');
+        dialogs.push({dialog, trigger: document.activeElement});
+        previous.inert = true;
+        dialog.style.zIndex = String(50 + dialogs.length);
+        dialog.classList.add('visible');
+        dialog.querySelector('.modal-body').scrollTop = 0;
+        dialog.querySelector('.modal-head button').focus();
+      }
+      function closeDialog(id) {
+        const active = dialogs.at(-1);
+        if (active?.dialog.id !== id) return;
+        dialogs.pop();
+        active.dialog.classList.remove('visible');
+        const previous = dialogs.at(-1)?.dialog || $('.app');
+        previous.inert = false;
+        if (id === 'judgeModal') {
+          configSeq++;
+          $('#judgeApiKey').value = '';
+          setKeyVisible(false);
+        }
+        if (id === 'codexBusyModal') pendingCodexRetry = null;
+        if (id === 'snapModal') snapSeq++;
+        if (active.trigger?.isConnected && !active.trigger.disabled && active.trigger.getClientRects().length) active.trigger.focus();
+        else (previous.querySelector('.modal-head button') || $('#searchInput')).focus();
+      }
+      document.querySelectorAll('.backdrop').forEach(el => {
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        const title = el.querySelector('.modal-head span');
+        if (!title.id) title.id = el.id + 'Title';
+        el.setAttribute('aria-labelledby', title.id);
+        el.querySelector('.modal-head button').setAttribute('aria-label', '关闭弹窗');
+      });
+
       async function api(url, opts) {
-        const r = await fetch(url, opts);
-        const data = await r.json();
-        if (!r.ok || data.ok === false) throw new Error(data.error || ('HTTP ' + r.status));
+        const r = await fetch(url, { ...opts, mode: 'same-origin', redirect: 'error' });
+        const data = await r.json().catch(() => { throw new Error('服务返回了无效数据 (HTTP ' + r.status + ')'); });
+        // Failed detached jobs carry their terminal status and logs in a valid response.
+        if (r.ok && url.startsWith('/api/job?') && data.phase === 'error') return data;
+        if (!r.ok || data.ok === false) {
+          const error = new Error(data.error || ('HTTP ' + r.status));
+          error.code = data.code;
+          throw error;
+        }
         return data;
       }
 
@@ -430,34 +670,67 @@
         $('#lblOrca').textContent = liveInfo.orca ? `Orca 运行中 (${liveInfo.orca_count})` : 'Orca 已退出';
         $('#lblAgyDot').classList.toggle('on', Boolean(liveInfo.antigravity));
         $('#lblAgy').textContent = liveInfo.antigravity ? `Antigravity 运行中 (${liveInfo.antigravity_count})` : 'Antigravity 已退出';
+        if (liveInfo.codex_available === false) {
+          $('#dotCodex').classList.remove('on');
+          $('#lblCodex').textContent = '未装 Codex';
+        } else {
+          $('#dotCodex').classList.toggle('on', Boolean(liveInfo.codex));
+          $('#lblCodex').textContent = liveInfo.codex ? `Codex 运行中 (${liveInfo.codex_count || 1})` : 'Codex 就绪';
+        }
       }
 
       function renderSessions() {
         const q = $('#searchInput').value.trim().toLowerCase();
         const filtered = allSessions.filter(s => {
-          if (srcFilter !== 'all' && s.source !== srcFilter) return false;
+          const host = s.host || (s.source === 'orca' ? 'orca' : 'standalone');
+          if (srcFilter === 'orca' && host !== 'orca') return false;
+          if (srcFilter === 'antigravity' && s.source !== 'antigravity') return false;
+          if (srcFilter === 'codex' && s.source !== 'codex') return false;
           if (!q) return true;
-          return `${s.title} ${s.conv_id} ${s.orca_session_id} ${s.workspace}`.toLowerCase().includes(q);
+          return s.searchText.includes(q);
         });
-        const list = $('#sessionList');
         if (!filtered.length) {
           list.innerHTML = '<div style="padding:20px;text-align:center;color:var(--muted)">没有匹配的会话</div>';
           return;
         }
         list.innerHTML = filtered.map(s => {
           const active = s.key === currentKey ? 'active' : '';
-          const badgeCls = s.source === 'orca' ? 'orca' : 'agy';
-          const badgeTxt = s.source === 'orca' ? 'Orca' : 'AGY';
-          return `<div class="session-item ${active}" data-key="${esc(s.key)}">
+          const isOrcaCodex = s.source === 'orca' && s.harness === 'codex';
+          const badgeCls = isOrcaCodex ? 'orca-codex' : (s.source === 'orca' ? 'orca' : (s.source === 'codex' ? 'codex' : 'agy'));
+          const badgeTxt = s.harness_label || (s.source === 'orca' ? 'Orca' : (s.source === 'codex' ? 'Codex' : 'AGY'));
+          const detailMeta = (s.harness === 'codex' || s.source === 'codex')
+            ? `<span>${esc((s.model || 'codex').replace(/^gpt-/, ''))}</span>`
+            : `<span>${esc(s.step_count)} 步</span><span>${fmtBytes(s.db_size)}</span>`;
+          const linkedHint = (s.linked_keys && s.linked_keys.length)
+            ? `<span class="badge ok">${s.host === 'orca' ? '关联Codex' : '关联Orca'}</span>`
+            : '';
+          return `<div class="session-item ${active}" data-key="${esc(s.key)}" role="button" tabindex="-1" aria-current="${Boolean(active)}" title="${esc(s.title)}">
             <div class="session-title" title="${esc(s.title)}">${esc(s.title)}</div>
             <div class="session-meta">
-              <span class="badge ${badgeCls}">${badgeTxt}</span>
-              <span>${s.step_count} 步</span>
-              <span>${fmtBytes(s.db_size)}</span>
+              <span class="badge ${badgeCls}">${esc(badgeTxt)}</span>
+              ${detailMeta}
+              ${linkedHint}
               <span>${esc((s.last_modified || '').slice(5, 16))}</span>
             </div>
           </div>`;
         }).join('');
+        const first = list.querySelector('.active') || list.firstElementChild;
+        first.tabIndex = 0;
+      }
+
+      function markCurrentSession(key) {
+        const next = list.querySelector('[data-key="' + CSS.escape(key) + '"]');
+        const previous = list.querySelector('.session-item.active');
+        if (previous) {
+          previous.classList.remove('active');
+          previous.setAttribute('aria-current', 'false');
+        }
+        if (next) {
+          list.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+          next.classList.add('active');
+          next.setAttribute('aria-current', 'true');
+          next.tabIndex = 0;
+        }
       }
 
       function renderHealthBanner(health) {
@@ -477,23 +750,26 @@
         if (db) db.onclick = () => openHealthModal();
       }
 
-      function renderHighlighted(text, spans) {
+      function renderHighlighted(text, spans, markCls = 'hl-safety') {
         const src = String(text ?? '');
         if (!Array.isArray(spans) || !spans.length) return esc(src);
+        // Detector offsets are Python code points, while JS string slices use UTF-16.
+        const chars = /[\uD800-\uDBFF]/.test(src) ? Array.from(src) : null;
+        const slice = (start, end) => chars ? chars.slice(start, end).join('') : src.slice(start, end);
         const sorted = spans
           .filter(sp => Array.isArray(sp) && sp.length >= 2)
-          .map(sp => [Number(sp[0]), Number(sp[1]), String(sp[2] ?? '')])
-          .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s && e <= src.length)
+          .map(sp => [Number(sp[0]), Number(sp[1]), String(sp[2] ?? ''), sp[3] === 'hl-semantic' ? 'hl-semantic' : markCls])
+          .filter(([s, e]) => Number.isSafeInteger(s) && Number.isSafeInteger(e) && s >= 0 && e > s && e <= (chars || src).length)
           .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
         let cursor = 0;
         let out = '';
-        for (const [s, e, label] of sorted) {
+        for (const [s, e, label, cls] of sorted) {
           if (s < cursor) continue;
-          out += esc(src.slice(cursor, s));
-          out += `<mark class="hl-safety" title="命中：${esc(label)}">${esc(src.slice(s, e))}</mark>`;
+          out += esc(slice(cursor, s));
+          out += `<mark class="${cls}" title="命中：${esc(label)}">${esc(slice(s, e))}</mark>`;
           cursor = e;
         }
-        out += esc(src.slice(cursor));
+        out += esc(slice(cursor));
         return out;
       }
 
@@ -505,33 +781,67 @@
           wrap.innerHTML = '<div class="empty">该会话暂无可展示的回合</div>';
           return;
         }
-        const shown = onlySafety ? turns.filter(t => t.safety_suspect) : turns;
+        const shown = onlySafety ? turns.filter(t => t.safety_suspect || getTurnSemantic(t)?.suspect) : turns;
         if (!shown.length) {
-          wrap.innerHTML = '<div class="empty">太棒了，没扫到疑似 safety 拒答回合 🎉</div>';
+          wrap.innerHTML = '<div class="empty">太棒了，没扫到疑似 safety 拒答或 AI 软拒回合 🎉</div>';
           return;
         }
-        const maxStep = currentData.session.max_step_idx;
+        const caps = currentCaps();
+        const isCodex = isCodexHarness();
+        const maxStep = isCodex ? turns.length : currentData.session.max_step_idx;
         wrap.innerHTML = shown.map(t => {
-          const isAnchor = selectedKeepStep !== null && t.last_step_idx === selectedKeepStep;
-          const isPruned = selectedKeepStep !== null && t.user_step_idx > selectedKeepStep;
+          const sem = getTurnSemantic(t);
+          const semSus = Boolean(sem && sem.ok && sem.suspect);
           const cls = ['turn-card'];
-          if (t.safety_suspect) cls.push('safety');
-          if (isAnchor) cls.push('anchor');
-          if (isPruned) cls.push('pruned');
+          const isSoft = t.safety_suspect && t.safety_severity === 'soft';
+          if (semSus) cls.push('safety-semantic');
+          else if (t.safety_suspect) cls.push(isSoft ? 'safety-soft' : 'safety');
 
-          const canKeepHere = t.last_step_idx < maxStep;
-          const canCutFromHere = t.user_step_idx > 0;
-          const prevStepForCut = t.user_step_idx - 1;
+          const canKeepHere = isCodex ? t.turn_index < maxStep : t.last_step_idx < maxStep;
+          const canCutFromHere = isCodex ? t.turn_index >= 2 : t.user_step_idx > 0;
+          const cutVal = isCodex ? (t.turn_index - 1) : (t.user_step_idx - 1);
+          const keepVal = isCodex ? t.turn_index : t.last_step_idx;
+          const stepLabel = isCodex
+            ? `<span>${esc(t.status || '')}</span>`
+            : `<span>step ${esc(t.user_step_idx)}..${esc(t.last_step_idx)}</span>`;
+          const sevBadge = t.safety_suspect
+            ? `<span class="badge ${isSoft ? 'warn' : 'danger'}">${isSoft ? '🟠' : '🔴'} ${esc(t.safety_reason)}</span>`
+            : '';
+          const semBadge = sem
+            ? (sem.ok
+                ? (sem.suspect
+                    ? `<span class="badge semantic">🟣 AI 检出：${esc(sem.reason || sem.category)}</span>`
+                    : `<span class="badge ok">✅ AI 未见降级</span>`)
+                : `<span class="badge warn" title="${esc(sem.error || '')}">AI 复检失败</span>`)
+            : '';
 
           const snippets = Array.isArray(t.safety_snippets) ? t.safety_snippets : [];
           const hasThinkHit = snippets.some(sn => sn.where === 'thinking');
           const snippetsHtml = snippets.length ? `<div class="safety-hits">
-              <div class="safety-hits-title">🔍 命中关键词段落（${t.safety_hit_count || snippets.length} 处）</div>
+              <div class="safety-hits-title">🔍 命中关键词段落（${esc(t.safety_hit_count || snippets.length)} 处）</div>
               ${snippets.map(sn => `<div class="safety-hit-item">
                 <span class="badge ${sn.where === 'thinking' ? 'warn' : 'danger'}">${esc(sn.where_label || (sn.where === 'thinking' ? '思维链' : '回复'))}</span>
                 <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans)}</div>
               </div>`).join('')}
             </div>` : '';
+
+          const semBoxHtml = semSus ? `<div class="semantic-hits">
+              <div class="semantic-hits-title">
+                <span>🟣 AI 语义软拒/降级复检</span>
+                <span class="badge semantic">${esc(sem.category || 'subtle_refusal')} · ${esc(sem.confidence || 'medium')}</span>
+                <span style="font-weight:400;color:var(--muted)">${esc(sem.model || '')}</span>
+              </div>
+              ${sem.explanation ? `<div style="font-size:12px;line-height:1.5;color:var(--text-2)">${esc(sem.explanation)}</div>` : ''}
+              ${(sem.snippets || []).map(sn => `<div class="safety-hit-item">
+                <span class="badge semantic">${esc(sn.where_label || 'AI 语义复检')}</span>
+                <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans, 'hl-semantic')}</div>
+              </div>`).join('')}
+            </div>` : '';
+
+          const mergedAssistantSpans = [
+            ...(Array.isArray(t.assistant_highlight_spans) ? t.assistant_highlight_spans.map(sp => [sp[0], sp[1], sp[2], 'hl-safety']) : []),
+            ...(semSus && Array.isArray(sem.spans) ? sem.spans.map(sp => [sp[0], sp[1], sp[2], 'hl-semantic']) : []),
+          ];
 
           const hasThinkRaw = Boolean(t.thinking_preview);
           const hasThinkZh = Boolean(t.thinking_zh);
@@ -551,87 +861,220 @@
               }</details>`
             : '';
 
-          return `<div class="${cls.join(' ')}" data-turn="${t.turn_index}">
+          const canJudgeTurn = caps.semantic_judge !== false && Boolean((t.assistant_text || '').trim());
+          return `<div class="${cls.join(' ')}" data-turn="${esc(t.turn_index)}" data-start="${esc(isCodex ? t.turn_index : t.user_step_idx)}" data-end="${esc(keepVal)}">
             <div class="turn-head">
               <div class="turn-head-left">
-                <span class="turn-idx">#${t.turn_index}</span>
-                <span>step ${t.user_step_idx}..${t.last_step_idx}</span>
+                <span class="turn-idx">#${esc(t.turn_index)}</span>
+                ${stepLabel}
                 <span>${esc(t.created_at)}</span>
-                ${t.tool_count ? `<span class="badge">${t.tool_count} 工具</span>` : ''}
-                ${t.safety_suspect ? `<span class="badge danger">⚠ ${esc(t.safety_reason)}</span>` : ''}
-                ${isAnchor ? `<span class="badge ok">保留至此</span>` : ''}
-                ${isPruned ? `<span class="badge danger">将被切掉</span>` : ''}
+                ${t.tool_count ? `<span class="badge">${esc(t.tool_count)} 工具</span>` : ''}
+                ${t.compaction_count ? `<span class="badge warn">${esc(t.compaction_count)} 压缩</span>` : ''}
+                ${sevBadge}
+                ${semBadge}
+                <span class="cut-state" hidden></span>
               </div>
               <div class="turn-actions">
-                ${canCutFromHere ? `<button class="sm" data-cut="${prevStepForCut}">🗑 切掉此轮及之后</button>` : ''}
-                ${canKeepHere ? `<button class="sm" data-cut="${t.last_step_idx}">✂ 保留到此轮</button>` : ''}
+                ${canJudgeTurn ? `<button class="sm" data-judge="${esc(t.turn_index)}" ${judgeBusy ? 'disabled' : ''}>🤖 复检</button>` : ''}
+                ${canCutFromHere ? `<button class="sm cut-from" data-cut="${esc(cutVal)}" data-mode="revert">🗑 切掉此轮及之后</button>` : ''}
+                ${canKeepHere ? `<button class="sm" data-cut="${esc(keepVal)}" data-mode="revert">✂ 保留到此轮</button>` : ''}
+                ${caps.fork ? `<button class="sm" data-cut="${esc(t.turn_index)}" data-mode="fork">🌿 开分支</button>` : ''}
               </div>
             </div>
             <div class="turn-user">${esc(t.user_text || '[空消息 / 图片]')}</div>
             ${snippetsHtml}
+            ${semBoxHtml}
             ${thinkHtml}
-            ${t.assistant_text ? `<div class="turn-assistant">${renderHighlighted(t.assistant_text, t.assistant_highlight_spans)}</div>` : `<div style="color:var(--muted);font-size:11.5px">（本轮无最终回复文本）</div>`}
+            ${t.assistant_text ? `<div class="turn-assistant">${renderHighlighted(t.assistant_text, mergedAssistantSpans)}</div>` : `<div style="color:var(--muted);font-size:11.5px">（本轮无最终回复文本）</div>`}
           </div>`;
         }).join('');
+        if (selectedKeepStep !== null) updateCutMarks();
       }
 
-      async function loadSessions() {
-        try {
-          const data = await api('/api/sessions');
-          allSessions = data.sessions || [];
-          liveInfo = data.live || {};
-          renderLive();
-          renderSessions();
-        } catch (e) {
-          toast('读取会话列表失败：' + e.message, 4000);
+      // Changing a preview must not replace message nodes, close summaries, or reset inner scrolls.
+      function updateCutMarks() {
+        for (const card of $('#turnsWrap').querySelectorAll('.turn-card')) {
+          const anchor = selectedKeepStep !== null && Number(card.dataset.end) === selectedKeepStep;
+          const pruned = selectedKeepStep !== null && Number(card.dataset.start) > selectedKeepStep;
+          if (!anchor && !pruned && !card.matches('.anchor, .pruned')) continue;
+          card.classList.toggle('anchor', anchor);
+          card.classList.toggle('pruned', pruned);
+          const marker = card.querySelector('.cut-state');
+          marker.hidden = !anchor && !pruned;
+          if (marker.hidden) continue;
+          marker.className = 'cut-state badge ' + (anchor ? 'ok' : 'danger');
+          const text = anchor
+            ? (selectedMode === 'fork' ? '分支至此' : '保留至此')
+            : (selectedMode === 'fork' ? '分支不含' : '将被切掉');
+          if (marker.textContent !== text) marker.textContent = text;
         }
+      }
+
+      async function loadSessions(forceRefresh = false) {
+        const seq = ++listSeq;
+        const live = ++liveSeq;
+        $('#sessionList').setAttribute('aria-busy', 'true');
+        try {
+          const data = await api('/api/sessions' + (forceRefresh ? '?refresh=1' : ''));
+          if (seq !== listSeq) return false;
+          allSessions = data.sessions || [];
+          for (const s of allSessions) {
+            s.searchText = [s.title, s.conv_id, s.orca_session_id, s.workspace, s.harness_label].join(' ').toLowerCase();
+          }
+          if (live === liveSeq) {
+            liveInfo = data.live || {};
+            renderLive();
+          }
+          renderSessions();
+          return true;
+        } catch (e) {
+          if (seq !== listSeq) return false;
+          if (!allSessions.length) {
+            $('#sessionList').innerHTML = '<div class="empty">会话列表加载失败<br><button id="retryList">重试</button></div>';
+          }
+          toast('读取会话列表失败：' + e.message, 4000, true);
+          return false;
+        } finally {
+          if (seq === listSeq) $('#sessionList').setAttribute('aria-busy', 'false');
+        }
+      }
+
+      function clearPreview() {
+        ++previewSeq;
+        previewRequest?.abort();
+        selectedKeepStep = currentPreview = null;
+        selectedMode = 'revert';
+        $('#actionBar').classList.remove('visible');
       }
 
       async function selectSession(key) {
+        const seq = ++sessionSeq;
+        sessionRequest?.abort();
+        sessionRequest = new AbortController();
         currentKey = key;
-        selectedKeepStep = null;
-        currentPreview = null;
-        $('#actionBar').classList.remove('visible');
-        renderSessions();
-        $('#turnsWrap').innerHTML = '<div class="empty">正在只读解析会话时间线…</div>';
+        currentData = null;
+        clearPreview();
+        markCurrentSession(key);
+        $('#sessionHeader').style.display = 'none';
+        $('#healthBannerArea').replaceChildren();
+        const wrap = $('#turnsWrap');
+        wrap.innerHTML = '<div class="empty" role="status">正在只读解析会话时间线…</div>';
         try {
-          const data = await api('/api/session?key=' + encodeURIComponent(key));
+          const data = await api('/api/session?key=' + encodeURIComponent(key), { signal: sessionRequest.signal });
+          if (seq !== sessionSeq) return false;
+          if (!data.session || data.session.key !== key) throw new Error('返回的会话与所选会话不一致，请刷新后重新选择。');
           currentData = data;
           const s = data.session;
+          const caps = s.capabilities || {};
+          const isCodex = isCodexHarness(s);
+          const isOrcaCodex = s.host === 'orca' && isCodex;
+          const snapLabel = caps.snapshot_label || '快照';
           $('#sessionHeader').style.display = 'flex';
-          $('#shBadge').className = 'badge ' + (s.source === 'orca' ? 'orca' : 'agy');
-          $('#shBadge').textContent = s.source === 'orca' ? 'Orca' : 'Antigravity';
+          $('#shBadge').className = 'badge ' + (isOrcaCodex ? 'orca-codex' : (s.source === 'orca' ? 'orca' : (isCodex ? 'codex' : 'agy')));
+          $('#shBadge').textContent = s.harness_label || (s.source === 'orca' ? 'Orca' : (isCodex ? 'Codex' : 'Antigravity'));
           $('#shTitle').textContent = s.title;
-          $('#shSub').textContent = `${s.conv_id} · ${s.step_count} 步 · ${s.workspace || '无工作区'}`;
-          $('#lblSyncOrca').style.display = s.source === 'orca' ? 'inline-flex' : 'none';
+          $('#shTitle').title = s.title || '';
+          const subText = isCodex
+            ? `${s.conv_id} · ${s.step_count} 轮 · ${s.model || 'codex'} · ${s.workspace || '无工作区'}${isOrcaCodex ? ` · Orca ${s.orca_item_count || 0} 项` : ''}`
+            : `${s.conv_id} · ${s.step_count} 步 · ${s.workspace || '无工作区'}`;
+          $('#shSub').textContent = subText;
+          $('#shSub').title = subText;
+          $('#btnHealth').style.display = caps.health !== false ? 'inline-flex' : 'none';
+          $('#btnMakeSnap').style.display = caps.snapshot_create ? 'inline-flex' : 'none';
+          $('#btnMakeSnap').textContent = `📸 存${snapLabel}`;
+          $('#btnSessionSnaps').style.display = caps.snapshot_list ? 'inline-flex' : 'none';
+          $('#btnSessionSnaps').textContent = `↺ 本会话${snapLabel}`;
+          $('#btnAiBatch').style.display = caps.semantic_judge !== false ? 'inline-flex' : 'none';
+          $('#closeMode').style.display = caps.offline_required ? 'inline-flex' : 'none';
+          $('#lblRestart').style.display = caps.offline_required ? 'inline-flex' : 'none';
+          $('#lblSyncOrca').style.display = caps.sync_orca ? 'inline-flex' : 'none';
+          $('#lblCodexBackup').style.display = isCodex ? 'inline-flex' : 'none';
+          $('#btnCodexFork').style.display = caps.fork ? 'inline-flex' : 'none';
           renderHealthBanner(data.health);
           renderTurns();
-          // Scroll to bottom by default for recent turns (especially safety!)
-          const wrap = $('#turnsWrap');
-          setTimeout(() => { wrap.scrollTop = wrap.scrollHeight; }, 30);
+          requestAnimationFrame(() => {
+            if (seq === sessionSeq) wrap.lastElementChild?.scrollIntoView({ block: 'end' });
+          });
+          return true;
         } catch (e) {
-          $('#turnsWrap').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`;
+          if (seq !== sessionSeq) return false;
+          currentData = null;
+          $('#sessionHeader').style.display = 'none';
+          $('#healthBannerArea').replaceChildren();
+          wrap.innerHTML = `<div class="empty" role="alert">读取失败：${esc(e.message)}<br><button id="retrySession">重试</button></div>`;
+          return false;
         }
       }
 
-      async function selectCutPoint(keepMaxStep) {
-        if (!currentData) return;
-        selectedKeepStep = keepMaxStep;
-        renderTurns();
-        $('#actionBar').classList.add('visible');
-        $('#abHeadline').innerHTML = `<strong>正在计算截断影响（保留至 step ${keepMaxStep}）…</strong>`;
+      async function selectCutPoint(targetVal, mode = 'revert') {
+        if (!currentData || !Number.isSafeInteger(targetVal)) return false;
+        const seq = ++previewSeq;
+        previewRequest?.abort();
+        previewRequest = new AbortController();
+        currentPreview = null;
+        const isCodex = isCodexHarness();
+        selectedKeepStep = targetVal;
+        selectedMode = isCodex ? mode : 'revert';
+        updateCutMarks();
+        const bar = $('#actionBar');
+        bar.classList.add('visible');
+        bar.scrollTop = 0;
+        $('#btnExecuteCut').style.display = 'inline-flex';
+        $('#abHeadline').innerHTML = isCodex
+          ? `<strong>正在核对 Codex 轮次（保留前 ${targetVal} 轮）…</strong>`
+          : `<strong>正在计算截断影响（保留至 step ${targetVal}）…</strong>`;
         $('#abDetail').textContent = '';
         $('#btnExecuteCut').disabled = true;
+        $('#btnCodexFork').disabled = true;
         try {
+          if (isCodex) {
+            const res = await api('/api/preview', {
+              signal: previewRequest.signal,
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: currentKey, keep_turns: targetVal, mode: selectedMode, sync_orca: $('#chkSyncOrca').checked }),
+            });
+            if (seq !== previewSeq) return false;
+            const p = res.preview;
+            if (p.keep_turns !== targetVal || (p.session_key && p.session_key !== currentKey) ||
+                (p.conv_id && p.conv_id !== currentData.session.conv_id) || (p.mode && p.mode !== selectedMode)) {
+              throw new Error('会话或截断位置与预览不符，请刷新后重试。');
+            }
+            const turns = currentData.timeline.turns;
+            if (turns.length !== p.expected_turn_ids?.length ||
+                turns.some((t, i) => t.turn_id !== p.expected_turn_ids[i])) {
+              throw new Error('会话轮次已变化，请刷新后重选截断位置。');
+            }
+            currentPreview = p;
+            const needsOffline = Boolean(p.needs_orca_offline && selectedMode === 'revert');
+            $('#closeMode').style.display = needsOffline ? 'inline-flex' : 'none';
+            $('#lblRestart').style.display = needsOffline ? 'inline-flex' : 'none';
+            let orcaNote = '';
+            if (currentCaps().sync_orca && selectedMode === 'revert') {
+              if (!$('#chkSyncOrca').checked) orcaNote = ' ｜ 已取消同步 Orca 聊天流';
+              else if (needsOffline) orcaNote = ` ｜ 同步 Orca 聊天流 -${p.orca.delete_items} 项（需关停 Orca）`;
+              else orcaNote = ' ｜ Orca 无需裁切，可在线完成';
+            }
+            $('#abHeadline').innerHTML = selectedMode === 'fork'
+              ? `<strong>从第 ${esc(p.keep_turns)} 轮开分支（保留 ${esc(p.keep_turns)}/${esc(p.total_turns)} 轮 · 原会话完整保留）</strong>`
+              : `<strong>保留前 ${esc(p.keep_turns)} 轮（共 ${esc(p.total_turns)} 轮）· 将原地切除 ${esc(p.delete_turns)} 轮</strong>`;
+            $('#abDetail').textContent = `边界回复：${p.boundary_assistant_preview || '（无文本）'}` + (p.first_removed_preview ? ` ｜ 红线下首条：${p.first_removed_preview}` : '') + orcaNote;
+            $('#btnExecuteCut').style.display = p.delete_turns > 0 ? 'inline-flex' : 'none';
+            $('#btnExecuteCut').disabled = writeBusy || p.delete_turns <= 0;
+            $('#btnCodexFork').disabled = writeBusy;
+            return true;
+          }
           const syncOrca = $('#chkSyncOrca').checked;
           const res = await api('/api/preview', {
+            signal: previewRequest.signal,
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ key: currentKey, keep_max_step: keepMaxStep, sync_orca: syncOrca }),
+            body: JSON.stringify({ key: currentKey, keep_max_step: targetVal, sync_orca: syncOrca }),
           });
-          currentPreview = res.preview;
-          const p = currentPreview;
-          $('#abHeadline').innerHTML = `<strong>保留 step 0..${p.keep_max_step}（${p.keep_step_count} 步）· 将切除 ${p.delete_steps} 步</strong>`;
+          if (seq !== previewSeq) return false;
+          if (res.preview.keep_max_step !== targetVal) throw new Error('截断位置与预览不符，请刷新后重试。');
+          const p = currentPreview = res.preview;
+          $('#abHeadline').innerHTML = `<strong>保留 step 0..${esc(p.keep_max_step)}（${esc(p.keep_step_count)} 步）· 将切除 ${esc(p.delete_steps)} 步</strong>`;
           const parts = [
             `gen_metadata -${p.delete_gen_metadata}`,
             `executor_metadata -${p.delete_executor_metadata}`,
@@ -641,14 +1084,95 @@
             p.orca?.found ? `Orca 聊天项 -${p.orca.delete_items}` : '',
           ].filter(Boolean);
           $('#abDetail').textContent = parts.join(' · ') + ' · 动刀前自动存完整快照 + 重建 100KB 分片';
-          $('#btnExecuteCut').disabled = false;
+          $('#btnExecuteCut').disabled = writeBusy;
+          return true;
         } catch (e) {
+          if (seq !== previewSeq) return false;
+          currentPreview = null;
           $('#abHeadline').innerHTML = `<strong style="color:var(--danger)">预览失败</strong>`;
           $('#abDetail').textContent = e.message;
+          return false;
+        }
+      }
+
+      function setWriteBusy(busy) {
+        writeBusy = busy;
+        $('#btnExecuteCut').disabled = busy || !currentPreview || (isCodexHarness() && !currentPreview.delete_turns);
+        $('#btnCodexFork').disabled = busy || !currentPreview;
+        for (const id of ['btnMakeSnap', 'btnCleanZombies', 'bannerCleanBtn']) {
+          const el = $('#' + id);
+          if (el) el.disabled = busy;
+        }
+      }
+
+      async function runCodexAction(mode, retry = null) {
+        if (writeBusy || !currentData || !currentPreview || mode !== selectedMode) return;
+        const session = currentData;
+        const preview = currentPreview;
+        const payload = retry ? { ...retry, restore_archived: true } : {
+          id: currentData.session.conv_id,
+          keep_turns: currentPreview.keep_turns,
+          mode,
+          make_backup: mode === 'revert' && $('#chkCodexBackup').checked,
+          restore_archived: false,
+          expected_turn_ids: currentPreview.expected_turn_ids,
+        };
+        setWriteBusy(true);
+        toast(retry ? '正在取消归档并核对会话…' : '正在通过官方 Codex App Server 执行…', 5000);
+        try {
+          const data = await api('/api/codex/execute', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (session === currentData) $('#chkCodexBackup').checked = false;
+          $('#codexResultBody').innerHTML =
+            `<div>${esc(data.message)}</div>` +
+            `<div style="margin-top:8px;font-family:var(--mono);font-size:11.5px;color:var(--muted)">会话编号：${esc(data.id)}</div>`;
+          const foot = $('#codexResultFoot');
+          foot.innerHTML = '';
+          const openMain = document.createElement('button');
+          openMain.className = 'primary';
+          openMain.textContent = '🚀 在 Codex 中打开';
+          openMain.onclick = () => api('/api/codex/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.id }) }).catch(e => toast(e.message, 4000));
+          foot.appendChild(openMain);
+          if (data.backup_id) {
+            const openBak = document.createElement('button');
+            openBak.textContent = '打开备份分支';
+            openBak.onclick = () => api('/api/codex/open', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: data.backup_id }) }).catch(e => toast(e.message, 4000));
+            foot.appendChild(openBak);
+          }
+          const doneBtn = document.createElement('button');
+          doneBtn.textContent = '完成';
+          doneBtn.onclick = () => closeDialog('codexResultModal');
+          foot.appendChild(doneBtn);
+          openDialog('codexResultModal');
+          await loadSessions(true);
+          if (session === currentData || currentData?.session.conv_id === payload.id) await selectSession(currentKey);
+        } catch (e) {
+          if (e.code === 'thread_in_use' && !retry && mode === 'revert' &&
+              session === currentData && preview === currentPreview) {
+            pendingCodexRetry = { session, preview, payload };
+            $('#codexBusyBody').innerHTML =
+              `<div>原会话 <code>${esc(payload.id)}</code> 正被 Codex 占用，<strong>尚未截断</strong>（不用退出 Codex）。</div>` +
+              '<div>1. 确认该会话与子任务已停下，去 Codex 侧栏把这一条会话<strong>归档一次</strong>（若弹「清理工作树/删文件」提示，点取消）。</div>' +
+              '<div>2. 回来点下方按钮，程序会取消归档、重新核对原话并完成截断。</div>' +
+              `<div>保留前 <strong>${esc(payload.keep_turns)}</strong> 轮，移除后 <strong>${esc(preview.delete_turns)}</strong> 轮。${payload.make_backup ? '会创建备份分支。' : '不建备份分支。'}</div>`;
+            openDialog('codexBusyModal');
+          } else {
+            toast('Codex 操作失败：' + e.message, 5000, true);
+          }
+        } finally {
+          setWriteBusy(false);
         }
       }
 
       async function startJob(payload) {
+        if (writeBusy) {
+          toast('正在提交上一项操作，本次未执行，请稍后重试。', 3600, true);
+          return;
+        }
+        setWriteBusy(true);
         try {
           const res = await api('/api/execute', {
             method: 'POST',
@@ -657,16 +1181,22 @@
           });
           openJobModal(res.job_id);
         } catch (e) {
-          toast('启动任务失败：' + e.message, 4000);
+          toast('启动任务失败：' + e.message, 4000, true);
+        } finally {
+          setWriteBusy(false);
         }
       }
 
       function openJobModal(jobId) {
-        $('#jobModal').classList.add('visible');
-        clearInterval(jobTimer);
+        openDialog('jobModal');
+        $('#jobPhase').textContent = '正在读取手术进度…';
+        $('#jobLogs').textContent = '';
+        const seq = ++jobSeq;
+        clearTimeout(jobTimer);
         const poll = async () => {
           try {
-            const st = await api('/api/job?id=' + encodeURIComponent(jobId));
+            const st = await api('/api/job?id=' + encodeURIComponent(jobId), { signal: AbortSignal.timeout(12000) });
+            if (seq !== jobSeq) return;
             const phaseMap = {
               queued: '⏳ 准备中',
               stopping: '🛑 正在优雅关闭目标进程',
@@ -675,27 +1205,33 @@
               executing: '✂ 正在执行操作与校验',
               restarting: '🔄 正在重新拉起软件',
               done: '✅ 手术完成，全部校验通过！',
-              error: '❌ 操作中止，请检查数据和备份',
+              error: '❌ 手术中止，请核对日志与快照',
             };
             $('#jobPhase').textContent = phaseMap[st.phase] || st.phase;
             const logBox = $('#jobLogs');
-            logBox.textContent = (st.logs || []).join('\n');
-            logBox.scrollTop = logBox.scrollHeight;
+            const logs = (st.logs || []).join('\n') || st.error || '';
+            if (logBox.textContent !== logs) {
+              const atEnd = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight < 12;
+              logBox.textContent = logs;
+              if (atEnd) logBox.scrollTop = logBox.scrollHeight;
+            }
             if (st.phase === 'done' || st.phase === 'error') {
-              clearInterval(jobTimer);
               loadSessions();
               if (currentKey && st.phase === 'done') selectSession(currentKey);
+              return;
             }
           } catch (e) {
-            $('#jobLogs').textContent += '\n[轮询失败] ' + e.message;
+            if (seq !== jobSeq) return;
+            $('#jobPhase').textContent = '⚠ 读取进度失败，正在重试… ' + e.message;
           }
+          jobTimer = setTimeout(poll, 700);
         };
         poll();
-        jobTimer = setInterval(poll, 700);
       }
 
       async function launchCleanZombies() {
-        if (!currentKey) return;
+        if (writeBusy || !currentData?.health?.can_auto_clean_zombies) return;
+        if (!confirm('清理会改写日志分片和相关数据库。请先保存工作并独立备份，自动关停超时会强制结束进程。确认清理？')) return;
         const closeMode = $('#closeMode').value || 'auto';
         const autoRestart = $('#chkRestart').checked;
         await startJob({
@@ -707,35 +1243,74 @@
       }
 
       async function openSnapshotsModal(filterKey = '') {
-        $('#snapModalTitle').textContent = filterKey ? '↺ 本会话历史快照' : '🗂 全部快照保险箱';
+        const seq = ++snapSeq;
+        const snapLabel = filterKey && currentCaps().snapshot_label ? currentCaps().snapshot_label : '快照';
+        $('#snapModalTitle').textContent = filterKey ? `↺ 本会话${snapLabel}` : '🗂 全部快照保险箱';
         $('#snapModalBody').innerHTML = '<div style="color:var(--muted)">读取中…</div>';
-        $('#snapModal').classList.add('visible');
+        openDialog('snapModal');
         try {
           const url = '/api/snapshots' + (filterKey ? '?key=' + encodeURIComponent(filterKey) : '');
           const data = await api(url);
+          if (seq !== snapSeq) return;
           const list = data.snapshots || [];
           if (!list.length) {
-            $('#snapModalBody').innerHTML = '<div style="color:var(--muted);padding:16px;text-align:center">暂无快照。每次截断前都会自动留档，也可点击「📸 存快照」手动存档。</div>';
+            const hint = snapLabel === '备份分支'
+              ? '暂无备份分支。点击「📸 存备份分支」即可创建完整 Codex 副本。'
+              : '暂无快照。每次截断前都会自动留档，也可点击「📸 存快照」手动存档。';
+            $('#snapModalBody').innerHTML = `<div style="color:var(--muted);padding:16px;text-align:center">${hint}</div>`;
             return;
           }
-          $('#snapModalBody').innerHTML = list.map(sn => `
-            <div class="snap-row">
-              <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
-                <div style="font-weight:600;display:flex;gap:6px;align-items:center">
-                  <span class="badge ${sn.source === 'orca' ? 'orca' : 'agy'}">${sn.source === 'orca' ? 'Orca' : 'AGY'}</span>
-                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sn.title || sn.conv_id)}</span>
+          $('#snapModalBody').innerHTML = list.map(sn => {
+            if (sn.kind === 'codex_branch') {
+              return `
+                <div class="snap-row">
+                  <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+                    <div style="font-weight:600;display:flex;gap:6px;align-items:center">
+                      <span class="badge codex">${esc(sn.label || 'Codex 备份分支')}</span>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sn.title || sn.id)}</span>
+                    </div>
+                    <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">
+                      ${esc(sn.updated_at || sn.created_at)} · ${esc(sn.model || '')} · ${esc(sn.id)}
+                    </div>
+                  </div>
+                  <div style="display:flex;gap:6px;flex-shrink:0">
+                    <button class="sm" data-view-codex="codex:${esc(sn.id)}">🔍 查看</button>
+                    <button class="sm primary" data-open-codex="${esc(sn.id)}">🚀 打开</button>
+                  </div>
                 </div>
-                <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">
-                  ${esc(sn.created_at)} · ${esc(sn.label)} · ${sn.file_count} 文件 · ${fmtBytes(sn.total_size)}
+              `;
+            }
+            return `
+              <div class="snap-row">
+                <div style="min-width:0;display:flex;flex-direction:column;gap:3px">
+                  <div style="font-weight:600;display:flex;gap:6px;align-items:center">
+                    <span class="badge ${sn.source === 'orca' ? 'orca' : 'agy'}">${sn.source === 'orca' ? 'Orca' : 'AGY'}</span>
+                    <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(sn.title || sn.conv_id)}</span>
+                  </div>
+                  <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">
+                    ${esc(sn.created_at)} · ${esc(sn.label)} · ${esc(sn.file_count)} 文件 · ${fmtBytes(sn.total_size)}
+                  </div>
                 </div>
+                <button class="sm primary" data-restore="${esc(sn.dir)}" data-src="${esc(sn.source)}">↺ 时光倒流</button>
               </div>
-              <button class="sm primary" data-restore="${esc(sn.dir)}" data-src="${esc(sn.source)}">↺ 时光倒流</button>
-            </div>
-          `).join('');
+            `;
+          }).join('');
+          $('#snapModalBody').querySelectorAll('button[data-open-codex]').forEach(btn => {
+            btn.onclick = () => api('/api/codex/open', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ id: btn.dataset.openCodex }),
+            }).catch(e => toast(e.message, 4000));
+          });
+          $('#snapModalBody').querySelectorAll('button[data-view-codex]').forEach(btn => {
+            btn.onclick = () => {
+              closeDialog('snapModal');
+              selectSession(btn.dataset.viewCodex);
+            };
+          });
           $('#snapModalBody').querySelectorAll('button[data-restore]').forEach(btn => {
             btn.onclick = () => {
-              if (!confirm('恢复会覆盖快照中的共享数据库，其他会话的新内容也可能丢失。恢复前不会另存快照。请先保存工作、退出相关应用并独立备份当前数据。确认恢复这份可信的本机快照？')) return;
-              $('#snapModal').classList.remove('visible');
+              if (!confirm('恢复将覆盖快照所含的共享数据库，可能回退其他会话。Orca 数据库快照无法还原 Codex 线程。恢复前不会另存当前状态。请保存工作、退出相关应用并独立备份。确认恢复这份可信的本机快照？')) return;
+              closeDialog('snapModal');
               startJob({
                 action: 'restore_snapshot',
                 snapshot_dir: btn.dataset.restore,
@@ -745,6 +1320,7 @@
             };
           });
         } catch (e) {
+          if (seq !== snapSeq) return;
           $('#snapModalBody').innerHTML = `<div style="color:var(--danger)">${esc(e.message)}</div>`;
         }
       }
@@ -755,43 +1331,252 @@
         const body = $('#healthModalBody');
         const rows = [];
         if (h.ok) {
-          rows.push(`<div class="banner ok" style="margin:0"><span>✅ 全部通过：底库步数、metadata 索引、transcript 与 100KB 分片完全一致。</span></div>`);
+          const okMsg = isCodexHarness()
+            ? '✅ 全部通过：Codex 会话支持原地截断，无进行中目标，无失败或中断轮次。'
+            : '✅ 全部通过：底库步数、metadata 索引、transcript 与 100KB 分片完全一致。';
+          rows.push(`<div class="banner ok" style="margin:0"><span>${okMsg}</span></div>`);
         } else {
           for (const it of h.issues) {
             rows.push(`<div class="banner ${it.level === 'error' ? 'error' : ''}" style="margin:0"><span>${it.level === 'error' ? '❌' : '⚠'} ${esc(it.message)}</span></div>`);
           }
         }
-        rows.push(`<pre class="log-box" style="max-height:220px">${esc(JSON.stringify(h.stats, null, 2))}</pre>`);
+        rows.push(`<pre class="log-box" style="max-height:240px">${esc(JSON.stringify(h.stats, null, 2))}</pre>`);
         body.innerHTML = rows.join('');
         $('#btnCleanZombies').style.display = h.can_auto_clean_zombies ? 'inline-flex' : 'none';
-        $('#healthModal').classList.add('visible');
+        openDialog('healthModal');
+      }
+
+      function setKeyVisible(visible) {
+        $('#judgeApiKey').type = visible ? 'text' : 'password';
+        $('#toggleKey').textContent = visible ? '隐藏' : '显示';
+        $('#toggleKey').setAttribute('aria-pressed', String(visible));
+      }
+
+      function renderJudgeProbe(cfg) {
+        const box = $('#judgeProbeBox');
+        const p = cfg?.probe || {};
+        if (!cfg?.enabled || p.error === 'remote_not_probed') {
+          box.className = 'banner';
+          box.textContent = !cfg?.enabled
+            ? '复检已关闭。启用后只自动检查本机模型列表。发送对话摘录前会单独确认。'
+            : '远程地址不会自动探测。请先核对地址、模型和数据使用规则。';
+        } else if (p.reachable) {
+          const ms = p.model_status ? `（状态：${p.model_status}，来自本机服务）` : '';
+          box.className = 'banner ok';
+          box.innerHTML = `<span>✅ 已探测到端点 <code>${esc(p.base_url)}</code>，推荐模型 <strong>${esc(p.recommended_model || '无')}</strong>${esc(ms)}</span>`;
+        } else {
+          box.className = 'banner';
+          box.innerHTML = `<span>⚠ 暂未连上 <code>${esc(p.base_url || cfg?.base_url || 'http://127.0.0.1:8080/v1')}</code>（开源场景可填写任意 OpenAI 兼容端点或本地模型）</span>`;
+        }
+        $('#judgeEnabled').checked = Boolean(cfg?.enabled);
+        $('#judgeBaseUrl').value = cfg?.base_url || '';
+        $('#judgeModel').value = cfg?.model || '';
+        $('#judgeApiKey').value = '';
+        setKeyVisible(false);
+        $('#judgeClearKey').checked = false;
+        $('#lblJudgeClearKey').style.display = cfg?.has_api_key ? 'inline-flex' : 'none';
+        $('#judgeMaxBatch').value = String(cfg?.max_turns_batch || 10);
+        $('#judgeTimeout').value = String(cfg?.timeout_sec || 120);
+      }
+
+      function setConfigLoading(busy) {
+        for (const field of $('#judgeModal').querySelectorAll('input, #toggleKey, #btnJudgeSave, #btnJudgeReprobe')) field.disabled = busy;
+      }
+
+      async function openJudgeModal() {
+        const seq = ++configSeq;
+        setConfigLoading(true);
+        openDialog('judgeModal');
+        $('#judgeProbeBox').className = 'banner';
+        $('#judgeProbeBox').textContent = '正在读取配置…';
+        try {
+          const d = await api('/api/judge/config');
+          if (seq !== configSeq) return;
+          renderJudgeProbe(d.config);
+        } catch (e) {
+          if (seq !== configSeq) return;
+          $('#judgeProbeBox').className = 'banner error';
+          $('#judgeProbeBox').textContent = '读取配置失败：' + e.message;
+        } finally {
+          if (seq === configSeq) setConfigLoading(false);
+        }
+      }
+
+      async function runSemanticJudge(turnIndices = null) {
+        if (!currentKey || !currentData || judgeBusy) return;
+        const key = currentKey;
+        const turns = currentData.timeline.turns;
+        judgeBusy = true;
+        const btnBatch = $('#btnAiBatch');
+        const oldText = btnBatch.textContent;
+        btnBatch.disabled = true;
+        btnBatch.textContent = turnIndices ? '🤖 单轮复检中…' : '🤖 批量复检中…';
+        for (const btn of $('#turnsWrap').querySelectorAll('[data-judge]')) btn.disabled = true;
+        try {
+          const { config } = await api('/api/judge/config');
+          if (currentKey !== key || currentData?.timeline?.turns !== turns) return;
+          if (!config?.enabled || !config.base_url) {
+            toast('请先在「AI 复检」中配置并启用模型。', 4000);
+            return;
+          }
+          const maxTurns = config.max_turns_batch || 10;
+          const scope = turnIndices ? '选中轮次' : '最近最多 ' + maxTurns + ' 轮';
+          if (!confirm('将向以下地址发送' + scope + '的提问、回复和已有思考摘要摘录，用于 AI 复检。\n\n' +
+                       config.base_url + '\n\n内容可能含私人信息。确认发送？')) return;
+          const body = { key, confirmed_base_url: config.base_url, max_turns: maxTurns };
+          if (turnIndices) body.turn_indices = turnIndices;
+          const res = await api('/api/judge/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+          });
+          if (!semanticResultsByKey.has(key)) semanticResultsByKey.set(key, new Map());
+          const cache = semanticResultsByKey.get(key);
+          for (const turn of turns) {
+            const result = res.results?.[turn.turn_index];
+            if (result) cache.set(turn.turn_index, {
+              result, id: turn.turn_id, user: turn.user_text, reply: turn.assistant_text, think: turn.thinking_preview,
+            });
+          }
+          const sus = res.suspect_count || 0, cnt = res.checked_count || 0;
+          const failures = res.errors || [];
+          if (failures.length) {
+            toast(`复检 ${cnt} 轮，检出 ${sus} 轮，失败 ${failures.length} 轮。${failures[0].error}`, 6000, true);
+          } else {
+            toast(sus > 0 ? `AI 复检完成：检查 ${cnt} 轮，检出 ${sus} 轮疑似降级/软拒！` : `AI 复检完成：检查 ${cnt} 轮，未见明显措辞降级。`, 4500);
+          }
+        } catch (e) {
+          toast('AI 复检失败：' + e.message, 5000, true);
+        } finally {
+          judgeBusy = false;
+          btnBatch.disabled = false;
+          btnBatch.textContent = oldText;
+          if (currentKey === key) renderTurns();
+          else {
+            for (const btn of $('#turnsWrap').querySelectorAll('[data-judge]')) btn.disabled = false;
+          }
+        }
       }
 
       // Wire events
+      const search = $('#searchInput');
+      const list = $('#sessionList');
+      function moveFocus(next) {
+        if (!next) return;
+        list.querySelector('[tabindex="0"]')?.setAttribute('tabindex', '-1');
+        next.tabIndex = 0;
+        next.focus();
+      }
+      document.addEventListener('keydown', e => {
+        if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const active = dialogs.at(-1)?.dialog;
+        if (active) {
+          if (e.key === 'Escape') { e.preventDefault(); closeDialog(active.id); }
+          if (e.key !== 'Tab') return;
+          const focusable = [...active.querySelectorAll('button:enabled, input:enabled, select:enabled, [tabindex="0"]')]
+            .filter(el => el.getClientRects().length);
+          const first = focusable[0], last = focusable.at(-1);
+          if (e.shiftKey ? e.target === first : e.target === last) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+          return;
+        }
+        if (e.key === '/' && !e.target.closest('input, textarea, select, [contenteditable]')) {
+          e.preventDefault();
+          search.focus();
+          search.select();
+        } else if (e.target === search && e.key === 'ArrowDown') {
+          e.preventDefault();
+          moveFocus(list.querySelector('.session-item'));
+        } else if (e.key === 'Escape' && selectedKeepStep !== null && !e.target.closest('input, select')) {
+          e.preventDefault();
+          $('#btnCancelCut').click();
+        }
+      });
+      list.onkeydown = e => {
+        const item = e.target.closest('.session-item');
+        if (!item || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        const moves = {
+          ArrowUp: item.previousElementSibling, ArrowDown: item.nextElementSibling,
+          Home: list.firstElementChild, End: list.lastElementChild,
+        };
+        if (Object.hasOwn(moves, e.key)) {
+          e.preventDefault();
+          moveFocus(moves[e.key]);
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (!e.repeat) selectSession(item.dataset.key);
+        }
+      };
+      $('#sourceTabs').querySelectorAll('.tab').forEach(t => t.setAttribute('aria-pressed', t.dataset.src === srcFilter));
       $('#sourceTabs').onclick = e => {
         const b = e.target.closest('button[data-src]');
         if (!b) return;
         srcFilter = b.dataset.src;
-        $('#sourceTabs').querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === b));
+        $('#sourceTabs').querySelectorAll('.tab').forEach(t => {
+          t.classList.toggle('active', t === b);
+          t.setAttribute('aria-pressed', t === b);
+        });
         renderSessions();
       };
-      $('#searchInput').oninput = renderSessions;
-      $('#sessionList').onclick = e => {
+      let searchFrame;
+      search.oninput = () => {
+        cancelAnimationFrame(searchFrame);
+        searchFrame = requestAnimationFrame(renderSessions);
+      };
+      list.onclick = e => {
+        if (e.target.id === 'retryList') return loadSessions(true);
         const item = e.target.closest('.session-item');
         if (item) selectSession(item.dataset.key);
       };
       $('#turnsWrap').onclick = e => {
+        if (e.target.id === 'retrySession') return selectSession(currentKey);
+        const jbtn = e.target.closest('button[data-judge]');
+        if (jbtn) { runSemanticJudge([Number(jbtn.dataset.judge)]); return; }
         const btn = e.target.closest('button[data-cut]');
-        if (btn) selectCutPoint(Number(btn.dataset.cut));
+        if (btn) selectCutPoint(Number(btn.dataset.cut), btn.dataset.mode || 'revert');
       };
-      $('#chkSyncOrca').onchange = () => { if (selectedKeepStep !== null) selectCutPoint(selectedKeepStep); };
+      $('#chkSyncOrca').onchange = () => { if (selectedKeepStep !== null) selectCutPoint(selectedKeepStep, selectedMode); };
       $('#btnCancelCut').onclick = () => {
-        selectedKeepStep = null; currentPreview = null;
-        $('#actionBar').classList.remove('visible');
-        renderTurns();
+        clearPreview();
+        updateCutMarks();
       };
-      $('#btnExecuteCut').onclick = () => {
-        if (selectedKeepStep === null || !currentPreview) return;
+      $('#btnCodexFork').onclick = async () => {
+        if (writeBusy || !currentData || !currentPreview) return;
+        if (selectedMode !== 'fork' && !(await selectCutPoint(selectedKeepStep, 'fork'))) return;
+        const msg = `确认从「${currentData.session.title}」第 ${currentPreview.keep_turns} 轮开新分支（保留前 ${currentPreview.keep_turns} 轮，原会话完整保留）？`;
+        if (!confirm(msg)) return;
+        runCodexAction('fork');
+      };
+      $('#btnExecuteCut').onclick = async () => {
+        if (writeBusy || selectedKeepStep === null || !currentPreview) return;
+        if (isCodexHarness()) {
+          // Fork previews intentionally omit Orca pruning. Never reuse one for a revert.
+          if (selectedMode !== 'revert' && !(await selectCutPoint(selectedKeepStep, 'revert'))) return;
+          if (currentPreview.needs_orca_offline) {
+            const bk = $('#chkCodexBackup').checked ? '并先创建完整 Codex 备份分支。' : '不建 Codex 备份分支。';
+            const msg = `确认原地截断 Orca · Codex 会话「${currentData.session.title}」至第 ${currentPreview.keep_turns} 轮（移除后 ${currentPreview.delete_turns} 轮，并同步裁切 Orca 聊天流 ${currentPreview.orca?.delete_items || 0} 项）？\n\n动刀前会自动拍静止态 Orca 数据库快照，${bk}\n请先保存工作，自动关停超时会强制结束进程。Orca 快照不能还原 Codex 线程，已发生的文件改动也不会撤销。`;
+            if (!confirm(msg)) return;
+            startJob({
+              action: 'codex_orca_truncate',
+              key: currentKey,
+              keep_turns: currentPreview.keep_turns,
+              make_backup: $('#chkCodexBackup').checked,
+              sync_orca: $('#chkSyncOrca').checked,
+              expected_turn_ids: currentPreview.expected_turn_ids,
+              close_mode: $('#closeMode').value,
+              auto_restart: $('#chkRestart').checked,
+            });
+            return;
+          }
+          const syncHint = currentCaps().sync_orca && !$('#chkSyncOrca').checked ? '本次不同步 Orca 聊天流。' : '';
+          const bk = syncHint + ($('#chkCodexBackup').checked ? '先创建并核验完整备份分支。' : '不建备份分支，截断后工具无法撤销。');
+          const msg = `确认将 Codex 会话「${currentData.session.title}」原地截断至第 ${currentPreview.keep_turns} 轮（移除后 ${currentPreview.delete_turns} 轮）？\n\n边界回复：${currentPreview.boundary_assistant_preview || '（无文本）'}\n红线下首条：${currentPreview.first_removed_preview || '（无文本）'}\n\n${bk}\n已经发生的文件改动不会撤销。`;
+          if (!confirm(msg)) return;
+          runCodexAction('revert');
+          return;
+        }
         const msg = `确认将「${currentData.session.title}」原地截断至 step ${selectedKeepStep}（切除 ${currentPreview.delete_steps} 步）？\n\n截断前会自动存快照。请先保存工作并独立备份，自动关停超时会强制结束进程。`;
         if (!confirm(msg)) return;
         startJob({
@@ -804,8 +1589,12 @@
         });
       };
       $('#btnRefresh').onclick = async () => {
+        const btn = $('#btnRefresh');
+        const startSeq = sessionSeq;
+        btn.disabled = true;
+        btn.textContent = '↻ 刷新中…';
         try {
-          const ping = await api('/api/ping');
+          const ping = await api('/api/ping', {signal: AbortSignal.timeout(4000)});
           if (loadedUiVersion && ping.ui_version && ping.ui_version !== loadedUiVersion) {
             const url = new URL(location.href);
             if (currentKey) url.searchParams.set('key', currentKey);
@@ -814,11 +1603,27 @@
             return;
           }
           if (!loadedUiVersion && ping.ui_version) loadedUiVersion = ping.ui_version;
-        } catch {}
-        await loadSessions();
-        if (currentKey) await selectSession(currentKey);
-        toast('已刷新');
+        } catch { /* A manual refresh is still useful if the version check failed. */ }
+        try {
+          if (!(await loadSessions(true))) return;
+          if (currentKey && startSeq === sessionSeq && !(await selectSession(currentKey))) return;
+          toast('已刷新');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '↻ 刷新';
+        }
       };
+      $('#closeCodexBusyModal').onclick = $('#cancelCodexBusy').onclick = () => closeDialog('codexBusyModal');
+      $('#confirmCodexBusy').onclick = () => {
+        const retry = pendingCodexRetry;
+        closeDialog('codexBusyModal');
+        if (!retry || retry.session !== currentData || retry.preview !== currentPreview) {
+          toast('会话或预览已变化，请重新核对后操作。', 4000, true);
+          return;
+        }
+        runCodexAction('revert', retry.payload);
+      };
+      $('#closeCodexResultModal').onclick = () => closeDialog('codexResultModal');
       $('#btnTheme').onclick = () => {
         const html = document.documentElement;
         html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
@@ -826,49 +1631,106 @@
       $('#btnOnlySafety').onclick = () => {
         onlySafety = !onlySafety;
         $('#btnOnlySafety').classList.toggle('primary', onlySafety);
+        $('#btnOnlySafety').setAttribute('aria-pressed', onlySafety);
         renderTurns();
       };
       $('#btnHealth').onclick = openHealthModal;
+      $('#btnAiBatch').onclick = () => runSemanticJudge(null);
+      $('#toggleKey').onclick = () => setKeyVisible($('#judgeApiKey').type === 'password');
+      $('#btnJudgeCfg').onclick = openJudgeModal;
+      $('#closeJudgeModal').onclick = () => closeDialog('judgeModal');
+      $('#closeJudgeModal2').onclick = () => closeDialog('judgeModal');
+      $('#btnJudgeReprobe').onclick = openJudgeModal;
+      $('#btnJudgeSave').onclick = async () => {
+        const seq = ++configSeq;
+        setConfigLoading(true);
+        try {
+          const res = await api('/api/judge/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              enabled: $('#judgeEnabled').checked,
+              base_url: $('#judgeBaseUrl').value.trim(),
+              model: $('#judgeModel').value.trim(),
+              api_key: $('#judgeApiKey').value,
+              clear_api_key: $('#judgeClearKey').checked,
+              max_turns_batch: Number($('#judgeMaxBatch').value) || 10,
+              timeout_sec: Number($('#judgeTimeout').value) || 120,
+            }),
+          });
+          if (seq !== configSeq) return;
+          renderJudgeProbe(res.config);
+          toast(res.config.probe?.reachable ? '已保存，端点连通！' : '已保存，连接状态见上方提示', 3500);
+        } catch (e) {
+          toast('保存失败：' + e.message, 4500, true);
+        } finally {
+          if (seq === configSeq) setConfigLoading(false);
+        }
+      };
       $('#btnSnapshots').onclick = () => openSnapshotsModal('');
       $('#btnSessionSnaps').onclick = () => openSnapshotsModal(currentKey);
       $('#btnMakeSnap').onclick = async () => {
-        const label = prompt('给这份快照起个好认的名字（可留空）：', 'manual');
+        if (writeBusy || !currentData) return;
+        const snapLabel = currentCaps().snapshot_label || '快照';
+        const label = prompt(`给这份${snapLabel}起个好认的名字（可留空）：`, 'manual');
         if (label === null) return;
+        setWriteBusy(true);
         try {
-          await api('/api/snapshot/create', {
+          const res = await api('/api/snapshot/create', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ key: currentKey, label: label || 'manual' }),
           });
-          toast('快照已存入保险箱！');
-        } catch (e) { toast('存快照失败：' + e.message, 4000); }
+          const sn = res.snapshot || {};
+          if (sn.kind === 'codex_branch') {
+            toast(`已创建备份分支：${sn.title || sn.id}`, 4000);
+            await loadSessions(true);
+          } else {
+            toast('快照已存入保险箱！');
+          }
+        } catch (e) {
+          toast(`存${snapLabel}失败：` + e.message, 4000, true);
+        } finally {
+          setWriteBusy(false);
+        }
       };
-      $('#btnCleanZombies').onclick = () => { $('#healthModal').classList.remove('visible'); launchCleanZombies(); };
-      $('#closeSnapModal').onclick = () => $('#snapModal').classList.remove('visible');
-      $('#closeHealthModal').onclick = () => $('#healthModal').classList.remove('visible');
-      $('#closeHealthModal2').onclick = () => $('#healthModal').classList.remove('visible');
-      $('#closeJobModal').onclick = () => $('#jobModal').classList.remove('visible');
-      $('#closeJobModal2').onclick = () => $('#jobModal').classList.remove('visible');
+      $('#btnCleanZombies').onclick = () => { closeDialog('healthModal'); launchCleanZombies(); };
+      $('#closeSnapModal').onclick = () => closeDialog('snapModal');
+      $('#closeHealthModal').onclick = () => closeDialog('healthModal');
+      $('#closeHealthModal2').onclick = () => closeDialog('healthModal');
+      $('#closeJobModal').onclick = () => closeDialog('jobModal');
+      $('#closeJobModal2').onclick = () => closeDialog('jobModal');
 
       // Initial boot + URL query params (?key=...&job=...)
       (async () => {
         try {
-          const ping = await api('/api/ping');
+          const ping = await api('/api/ping', {signal: AbortSignal.timeout(4000)});
           loadedUiVersion = ping.ui_version || '';
         } catch {}
         const qs = new URLSearchParams(location.search);
         const initKey = qs.get('key');
         const initJob = qs.get('job');
         await loadSessions();
-        if (initKey) await selectSession(initKey);
+        if (initKey && !sessionSeq) await selectSession(initKey);
         if (initJob) openJobModal(initJob);
       })();
-      setInterval(async () => {
+      async function refreshLive() {
+        if (document.hidden) return;
+        const seq = ++liveSeq;
         try {
-          const d = await api('/api/sessions');
+          const d = await api('/api/live', {signal: AbortSignal.timeout(5000)});
+          if (seq !== liveSeq) return;
           liveInfo = d.live || {};
           renderLive();
-        } catch {}
-      }, 6000);
+        } catch {
+          if (seq !== liveSeq) return;
+          for (const dot of document.querySelectorAll('.live-pills .dot')) dot.classList.remove('on');
+          $('#lblOrca').textContent = 'Orca 状态未知';
+          $('#lblAgy').textContent = 'Antigravity 状态未知';
+          $('#lblCodex').textContent = 'Codex 状态未知';
+        }
+      }
+      document.addEventListener('visibilitychange', refreshLive);
+      setInterval(refreshLive, 6000);
     })();
   </script>
 </body>

@@ -7,20 +7,21 @@
   <style>
     :root {
       color-scheme: light;
-      --bg: #ffffff;
-      --bg-sub: #f6f7fa;
+      --bg: #f4f6fa;
+      --bg-panel: #ffffff;
+      --bg-sub: #f5f7fb;
       --bg-card: #ffffff;
       --bg-hover: #eef1f6;
       --border: #e4e7ee;
       --border-strong: #cdd3df;
-      --text: #18181b;
-      --text-2: #3f3f46;
-      --muted: #667085;
-      --accent: #2563eb;
+      --text: #0f172a;
+      --text-2: #334155;
+      --muted: #52627a;
+      --accent: #1d4ed8;
       --accent-soft: rgba(37, 99, 235, 0.10);
-      --ok: #059669;
+      --ok: #047553;
       --ok-soft: rgba(5, 150, 105, 0.12);
-      --danger: #dc2626;
+      --danger: #b91c1c;
       --danger-soft: rgba(220, 38, 38, 0.09);
       --danger-border: rgba(220, 38, 38, 0.35);
       --orca: #7c3aed;
@@ -33,20 +34,21 @@
     @media (prefers-color-scheme: dark) {
       :root {
         color-scheme: dark;
-        --bg: #14151a;
-        --bg-sub: #1a1c24;
-        --bg-card: #1e212b;
-        --bg-hover: #262a37;
+        --bg: #0f1117;
+        --bg-panel: #151821;
+        --bg-sub: #10131b;
+        --bg-card: #1b1f2b;
+        --bg-hover: #232838;
         --border: rgba(255, 255, 255, 0.09);
         --border-strong: rgba(255, 255, 255, 0.18);
         --text: #eceff5;
         --text-2: #c5cbd8;
-        --muted: #8b94a7;
-        --accent: #60a5fa;
+        --muted: #a4aec1;
+        --accent: #82baff;
         --accent-soft: rgba(96, 165, 250, 0.14);
         --ok: #34d399;
         --ok-soft: rgba(52, 211, 153, 0.14);
-        --danger: #f87171;
+        --danger: #ff969b;
         --danger-soft: rgba(248, 113, 113, 0.12);
         --danger-border: rgba(248, 113, 113, 0.40);
         --orca: #a78bfa;
@@ -56,56 +58,107 @@
       }
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     html, body {
       margin: 0; padding: 0; height: 100%; overflow: hidden;
       background: var(--bg); color: var(--text); font-family: var(--font); font-size: 12.5px;
     }
-    .shell { display: flex; flex-direction: column; height: 100vh; }
+    .shell { display: flex; flex-direction: column; height: 100%; overflow-y: auto; }
     .topbar {
-      padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--bg-sub);
-      display: flex; flex-direction: column; gap: 7px;
+      padding: 10px; border-bottom: 1px solid var(--border); background: var(--bg-panel);
+      display: flex; flex-direction: column; gap: 8px;
     }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-    .title { font-weight: 700; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+    .row, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .row { justify-content: space-between; }
+    .actions { gap: 4px; margin-left: auto; }
+    .title { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 7px; }
+    .title::before {
+      content: "✂"; display: grid; place-items: center; width: 24px; height: 24px;
+      color: #fff; background: linear-gradient(135deg, #6366f1, #087bcc); border-radius: 7px;
+    }
+    #metaText {
+      flex: 1 1 102px; min-width: 0; color: var(--muted); font-size: 11.5px; line-height: 1.5;
+      display: flex; flex-wrap: wrap; column-gap: 8px; overflow-wrap: anywhere;
+    }
+    #btnWeb::before { content: "↗"; }
+    #btnSafetyOnly, #closeMode { margin-left: auto; }
+    #closeMode { flex: 1; min-width: min(120px, 100%); font-size: 12px; }
+    #btnSnap, #btnRefresh { min-width: 30px; font-size: 15px; padding: 2px; }
     button {
-      font-family: inherit; font-size: 11.5px; padding: 4px 8px; border-radius: 7px;
+      font-family: inherit; font-size: 12px; padding: 4px 8px; min-height: 28px; border-radius: 7px;
       border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text);
-      cursor: pointer; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap;
     }
-    button:hover:not(:disabled) { background: var(--bg-hover); }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.primary { background: var(--accent); border-color: transparent; color: #fff; font-weight: 600; }
-    button.danger { background: var(--danger); border-color: transparent; color: #fff; font-weight: 600; }
+    button:enabled:hover { border-color: var(--accent); background: var(--bg-hover); }
+    button:disabled { opacity: 0.58; cursor: not-allowed; }
+    button.primary, button.danger { border-color: transparent; color: #fff; font-weight: 600; }
+    button.primary, button.primary:enabled:hover { background: #2158ca; }
+    button.danger, button.danger:enabled:hover { background: #b91c1c; }
+    button.primary:enabled:hover, button.danger:enabled:hover { filter: brightness(1.12); }
+    button[data-prune]:enabled:hover { background: var(--danger-soft); color: var(--danger); border-color: var(--danger); }
+    button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
     select {
-      width: 100%; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border-strong);
+      min-width: 0; width: 100%; min-height: 30px; padding: 5px 8px; border-radius: 7px; border: 1px solid var(--border-strong);
       background: var(--bg-card); color: var(--text); font-size: 12px; font-family: inherit;
     }
-    .badge { padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 600; }
+    .badge { padding: 2px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; }
     .badge.orca { background: var(--orca-soft); color: var(--orca); }
     .badge.agy { background: var(--agy-soft); color: var(--agy); }
     .badge.danger { background: var(--danger-soft); color: var(--danger); }
+    .badge.warn { background: rgba(251, 191, 36, 0.16); color: #88500b; }
+    @media (prefers-color-scheme: dark) {
+      .badge.warn { color: #fbbf24; }
+    }
     .badge.ok { background: var(--ok-soft); color: var(--ok); }
+    .badge.semantic { background: rgba(168, 85, 247, 0.16); color: #7e22ce; border: 1px solid rgba(168, 85, 247, 0.4); }
+    @media (prefers-color-scheme: dark) {
+      .badge.semantic { color: #d8b4fe; }
+    }
+    .turn.safety-soft { border-color: rgba(251, 191, 36, 0.42); box-shadow: inset 3px 0 0 #d97706; }
+    .turn.safety-semantic { border-color: rgba(168, 85, 247, 0.52); box-shadow: inset 3px 0 0 #a855f7; }
+    mark.hl-semantic {
+      background: rgba(147, 51, 234, 0.15); color: #581c87;
+      border-bottom: 2px solid #a855f7; border-radius: 3px; padding: 0 2px; font-weight: 600;
+    }
+    @media (prefers-color-scheme: dark) {
+      mark.hl-semantic { background: rgba(168, 85, 247, 0.28); color: #f3e8ff; }
+    }
+    .semantic-hits {
+      display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 7px;
+      border: 1px solid rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.11);
+      box-shadow: inset 3px 0 0 #a855f7; font-size: 11px; line-height: 1.4;
+    }
+    #bannerArea { max-height: 25vh; overflow: auto; }
     .banner {
       margin: 8px 10px 0; padding: 8px 10px; border-radius: 8px; font-size: 11.5px;
       border: 1px solid var(--danger-border); background: var(--danger-soft);
-      display: flex; justify-content: space-between; align-items: center; gap: 6px;
+      display: flex; justify-content: space-between; align-items: center; gap: 6px; overflow-wrap: anywhere;
     }
-    .list { flex: 1; overflow-y: auto; padding: 8px 10px 100px; display: flex; flex-direction: column; gap: 8px; }
+    .list { flex: 1; min-height: 92px; overflow-y: auto; padding: 10px; }
+    .list:focus-visible { outline-offset: -2px; }
     .turn {
       background: var(--bg-card); border: 1px solid var(--border); border-radius: 9px;
-      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+      padding: 10px; display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere;
+      content-visibility: auto; contain-intrinsic-block-size: auto 180px;
     }
+    .turn:not(:last-child) { margin-bottom: 8px; }
     .turn.safety { border-color: var(--danger-border); box-shadow: inset 3px 0 0 var(--danger); }
     .turn.anchor { border-color: var(--ok); box-shadow: inset 3px 0 0 var(--ok); }
-    .turn.pruned { opacity: 0.42; border-style: dashed; border-color: var(--danger-border); background: var(--danger-soft); }
-    .turn-head { display: flex; justify-content: space-between; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 10.5px; color: var(--muted); }
+    .turn.pruned { border-style: dashed; border-color: var(--danger-border); background: var(--danger-soft); }
+    .turn:not(.pruned) .prune-label, .turn:not(.anchor) .anchor-label { display: none; }
+    .turn-head { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+    .turn-head strong { font-size: 13px; color: var(--text); }
+    .turn-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .turn-head .actions { max-width: 100%; justify-content: end; }
+    [data-judge] { min-width: 30px; }
     .turn-u {
       background: var(--bg-sub); padding: 6px 8px; border-radius: 6px; white-space: pre-wrap;
-      word-break: break-word; max-height: 96px; overflow-y: auto; line-height: 1.4;
+      word-break: break-word; max-height: 120px; overflow-y: auto; line-height: 1.55;
     }
     .turn-a {
       color: var(--text-2); white-space: pre-wrap; word-break: break-word;
-      max-height: 96px; overflow-y: auto; line-height: 1.45; font-size: 12px;
+      max-height: 165px; overflow-y: auto; line-height: 1.6;
     }
     mark.hl-safety {
       background: rgba(220, 38, 38, 0.16);
@@ -135,7 +188,7 @@
     }
     .safety-hit-item .badge { flex-shrink: 0; margin-top: 1px; }
     .safety-hit-text { white-space: pre-wrap; word-break: break-word; min-width: 0; flex: 1; }
-    details.think summary { cursor: pointer; font-size: 10.5px; color: var(--muted); user-select: none; }
+    details.think summary { cursor: pointer; font-size: 11.5px; color: var(--muted); user-select: none; }
     .think-zh {
       margin-top: 4px; padding: 6px 8px; border-radius: 6px; background: var(--bg-sub);
       border: 1px solid var(--border); color: var(--text-2); font-size: 11px;
@@ -145,60 +198,74 @@
       margin: 4px 0 0; padding: 6px 8px; border-radius: 6px; background: var(--bg-sub);
       color: var(--muted); font-family: var(--mono); font-size: 10.5px; white-space: pre-wrap; max-height: 120px; overflow-y: auto;
     }
-    .empty { margin: auto; text-align: center; color: var(--muted); padding: 20px; line-height: 1.6; }
+    .empty { text-align: center; color: var(--muted); padding: 20px 8px; line-height: 1.6; overflow-wrap: anywhere; }
     .footer {
-      position: fixed; bottom: 0; left: 0; right: 0; padding: 8px 10px;
-      border-top: 1px solid var(--border-strong); background: var(--bg-sub);
-      display: none; flex-direction: column; gap: 6px;
+      padding: 10px; border-top: 1px solid var(--border-strong); background: var(--bg-panel);
+      display: none; flex-direction: column; gap: 7px; overflow-wrap: anywhere;
     }
     .footer.visible { display: flex; }
-    .foot-info { font-size: 11.5px; font-weight: 600; }
-    .foot-sub { font-size: 10.5px; color: var(--muted); font-family: var(--mono); }
+    .foot-info { font-size: 13px; font-weight: 600; line-height: 1.5; max-height: 25vh; overflow-y: auto; }
+    .foot-info.error { color: var(--danger); }
+    .foot-sub { font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+    .foot-sub:empty { display: none; }
     .toast {
-      position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+      flex: none; margin: 8px 10px 0; overflow-wrap: anywhere;
+      max-height: 24vh; overflow-y: auto; line-height: 1.5;
       background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: 8px;
-      padding: 6px 12px; font-size: 11.5px; display: none; box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+      border-left: 3px solid var(--accent); padding: 6px 10px; font-size: 12px; display: none;
     }
     .toast.visible { display: block; }
+    @media (max-width: 320px) {
+      .topbar, .list, .footer, .turn { padding: 7px; }
+      .title { font-size: 13px; gap: 4px; }
+      .actions { gap: 3px; }
+      button { padding: 4px 6px; }
+    }
+    @media (max-width: 280px) {
+      .title::before { width: 20px; height: 20px; }
+      #btnWeb::before { content: none; }
+      #btnSnap, #btnRefresh, [data-judge] { min-width: 26px; }
+      .turn-head button { padding-inline: 3px; }
+    }
   </style>
 </head>
 <body>
   <div class="shell">
     <div class="topbar">
       <div class="row">
-        <div class="title">✂ 上下文手术台</div>
-        <div style="display:flex;gap:4px">
-          <button id="btnSnap" title="手动存一份快照">📸</button>
-          <button id="btnRefresh" title="刷新">↻</button>
-          <button id="btnWeb" class="primary">🌐 网页版</button>
+        <div class="title">上下文手术台</div>
+        <div class="actions">
+          <button id="btnSnap" title="手动存一份快照" aria-label="存快照" disabled>📸</button>
+          <button id="btnRefresh" title="刷新" aria-label="刷新会话">↻</button>
+          <button id="btnWeb" class="primary" title="打开完整网页版">网页版</button>
         </div>
       </div>
-      <select id="sessionSelect"><option value="">正在加载会话…</option></select>
-      <div class="row" style="font-size:11px;color:var(--muted)">
-        <span id="metaText">真·原地截断，绝不新建冷启动新鱼</span>
-        <button id="btnSafetyOnly">⚠ 拒答筛选</button>
+      <select id="sessionSelect" aria-label="选择会话" aria-keyshortcuts="/" title="选择会话（/）" disabled><option value="">正在加载会话…</option></select>
+      <div class="row">
+        <span id="metaText" role="status">正在加载会话…</span>
+        <button id="btnSafetyOnly" aria-pressed="false" disabled>⚠ 拒答筛选</button>
       </div>
     </div>
 
-    <div id="bannerArea"></div>
-    <div class="list" id="turnsList"><div class="empty">正在读取当前会话时间线…</div></div>
+    <div id="bannerArea" role="alert"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="list" id="turnsList" role="region" tabindex="0" aria-label="会话时间线"><div class="empty">正在读取当前会话时间线…</div></div>
 
     <div class="footer" id="cutFooter">
-      <div class="foot-info" id="cutTitle"></div>
+      <div class="foot-info" id="cutTitle" role="status"></div>
       <div class="foot-sub" id="cutSub"></div>
       <div class="row">
-        <select id="closeMode" style="width:auto;font-size:11px;padding:3px 6px">
+        <select id="closeMode" aria-label="关停方式">
           <option value="auto">自动关停（超时强制结束）</option>
           <option value="manual">等待手动退出</option>
         </select>
-        <div style="display:flex;gap:6px">
-          <button id="btnCancel">取消</button>
-          <button id="btnApply" class="danger">✂ 截断</button>
+        <div class="actions">
+          <button id="btnCancel" title="取消预览（Esc）" aria-keyshortcuts="Escape">取消</button>
+          <button id="btnApply" class="danger" disabled>✂ 截断</button>
         </div>
       </div>
     </div>
   </div>
-  <div class="toast" id="toast"></div>
 
   <script>
     ((orca) => {
@@ -209,6 +276,27 @@
       let safetyOnly = false;
       let keepStep = null;
       let previewData = null;
+      const semanticByKey = new Map();
+      // Invalidate in-flight detail, preview and judge replies on every navigation.
+      let revision = 0;
+      let previewRevision = 0;
+      let judgeBusy = false;
+      let writing = false;
+      let cards = [];
+
+      function currentCaps() { return currentData?.session?.capabilities || {}; }
+      function isCodexHarness(s = currentData?.session) { return (s?.harness || s?.source) === 'codex'; }
+      function offlineWarning() {
+        const exit = $('#closeMode').value === 'auto'
+          ? '自动关停超时会强制结束进程，未保存的内容可能丢失。'
+          : '确认后请手动完全退出目标应用。';
+        return '请先保存工作并独立备份数据。' + exit +
+          '恢复快照可能覆盖其他会话的更新，恢复前不会自动另存当前数据。';
+      }
+      function getSem(t) {
+        const saved = semanticByKey.get(currentKey)?.get(t.turn_index);
+        return saved && saved.user === t.user_text && saved.reply === t.assistant_text ? saved.result : null;
+      }
 
       function esc(str) {
         return String(str ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
@@ -223,216 +311,461 @@
       async function request(name, input = {}, timeoutMs = 45000) {
         if (!orca?.host?.call) throw new Error('请在 Orca 插件面板中打开');
         const result = await orca.host.call('plugin.request', { name, input, timeoutMs });
-        return result?.output ?? null;
+        const output = result?.output;
+        if (!output || output.ok === false) {
+          const error = new Error(output?.error || result?.error?.message || '未收到有效响应，请刷新后重试');
+          error.code = output?.code;
+          throw error;
+        }
+        return output;
       }
 
-      async function loadSessions(autoPick = true) {
+      function updateControls() {
+        $('#btnRefresh').disabled = writing;
+        $('#btnSnap').disabled = writing || !currentCaps().snapshot_create;
+        $('#btnSafetyOnly').disabled = !currentData;
+        $('#sessionSelect').disabled = writing || !sessions.length;
+        $('#btnApply').disabled = writing || !previewData;
+        $('#btnCancel').disabled = writing;
+        $('#closeMode').disabled = writing;
+        const clean = $('#cleanZ');
+        if (clean) clean.disabled = writing;
+        for (const b of $('#turnsList').querySelectorAll('button')) {
+          b.disabled = writing || (judgeBusy && b.hasAttribute('data-judge'));
+        }
+      }
+
+      async function runWrite(message, task) {
+        if (writing) return;
+        writing = true;
+        updateControls();
+        toast(message, 96000);
         try {
-          const data = await request('listSessions');
-          sessions = data?.sessions || [];
-          const sel = $('#sessionSelect');
-          sel.innerHTML = sessions.map(s => {
-            const tag = s.source === 'orca' ? '[Orca]' : '[AGY]';
-            return `<option value="${esc(s.key)}">${tag} ${esc(s.title)} (${s.step_count}步)</option>`;
-          }).join('') || '<option value="">暂无会话</option>';
-          if (autoPick) {
-            const target = data?.activeKey && sessions.some(s => s.key === data.activeKey)
-              ? data.activeKey
-              : (sessions[0]?.key || '');
-            if (target) {
-              sel.value = target;
-              await loadDetail(target);
-            } else {
-              $('#turnsList').innerHTML = '<div class="empty">暂未找到 Antigravity 或 Orca 会话</div>';
-            }
-          } else if (currentKey && sessions.some(s => s.key === currentKey)) {
-            sel.value = currentKey;
+          await task();
+        } catch (error) {
+          toast(error.code === 'thread_in_use'
+            ? '会话正被 Codex 占用，请点「网页版」走归档接管'
+            : '操作未完成，请刷新核对。' + error.message, 5500);
+        } finally {
+          writing = false;
+          updateControls();
+        }
+      }
+
+      function resetPreview() {
+        previewRevision++;
+        keepStep = null;
+        previewData = null;
+        $('#btnApply').disabled = true;
+        $('#cutFooter').classList.remove('visible');
+      }
+
+      function showState(message, loading = false) {
+        $('#metaText').textContent = loading ? message : '暂无可用时间线';
+        $('#turnsList').setAttribute('aria-busy', String(loading));
+        $('#turnsList').innerHTML = `<div class="empty">${esc(message)}</div>`;
+      }
+
+      function beginLoad(key, message) {
+        revision++;
+        if (!writing) $('#toast').classList.remove('visible');
+        currentKey = key;
+        currentData = null;
+        cards = [];
+        resetPreview();
+        $('#bannerArea').replaceChildren();
+        $('#btnSnap').style.display = '';
+        showState(message, true);
+        updateControls();
+        return revision;
+      }
+
+      async function loadSessions(autoPick = true, refresh = false) {
+        const previousKey = currentKey;
+        sessions = [];
+        const token = beginLoad('', '正在加载会话…');
+        const sel = $('#sessionSelect');
+        sel.innerHTML = '<option value="">正在加载会话…</option>';
+        try {
+          const data = await request('listSessions', { refresh });
+          if (token !== revision) return;
+          if (!Array.isArray(data.sessions)) throw new Error('会话列表格式异常');
+          sessions = data.sessions;
+          const keys = new Set(sessions.map(s => s.key));
+          for (const k of semanticByKey.keys()) if (!keys.has(k)) semanticByKey.delete(k);
+          const target = autoPick
+            ? (keys.has(data.activeKey) ? data.activeKey : sessions[0]?.key)
+            : (keys.has(previousKey) ? previousKey : '');
+          sel.innerHTML = (target ? '' : `<option value="">${sessions.length ? '请选择会话' : '暂无会话'}</option>`) + sessions.map(s => {
+            const tag = s.harness_label || (s.source === 'orca' ? 'Orca' : (s.source === 'codex' ? 'Codex' : 'AGY'));
+            const cntLabel = isCodexHarness(s) ? String(s.model || 'codex').replace(/^gpt-/, '') : `${s.step_count}步`;
+            return `<option value="${esc(s.key)}">[${esc(tag)}] ${esc(s.title)} (${esc(cntLabel)})</option>`;
+          }).join('');
+          if (target) {
+            sel.value = target;
+            await loadDetail(target);
+          } else {
+            showState(!sessions.length ? '暂无会话，点击刷新重试' : (previousKey ? '原会话不在列表中，请重新选择' : '请选择会话'));
           }
         } catch (e) {
-          $('#turnsList').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`;
+          if (token !== revision) return;
+          sessions = [];
+          sel.innerHTML = '<option value="">加载失败</option>';
+          showState('加载失败，请刷新重试。' + e.message);
+        } finally {
+          if (token === revision) updateControls();
         }
       }
 
       async function loadDetail(key) {
-        currentKey = key;
-        keepStep = null;
-        previewData = null;
-        $('#cutFooter').classList.remove('visible');
-        $('#turnsList').innerHTML = '<div class="empty">正在读取回合…</div>';
+        const token = beginLoad(key, '正在读取回合…');
         try {
           const data = await request('getDetail', { key });
+          if (token !== revision) return;
+          const s = data.session;
+          if (!s || (s.key && s.key !== key)) throw new Error('未找到对应会话');
+          if (!Array.isArray(data.timeline?.turns)) throw new Error('会话时间线格式异常');
           currentData = data;
-          const s = data?.session;
-          if (!s) { $('#turnsList').innerHTML = '<div class="empty">未找到对应会话</div>'; return; }
-          $('#metaText').textContent = `${s.source === 'orca' ? 'Orca' : 'AGY'} · ${s.step_count} 步 · 快照 ${data.snapshots?.length || 0} 份`;
+          const caps = currentCaps();
+          $('#btnSnap').style.display = caps.snapshot_create ? 'inline-flex' : 'none';
+          const snapLabel = `存${caps.snapshot_label || '快照'}`;
+          $('#btnSnap').title = snapLabel;
+          $('#btnSnap').setAttribute('aria-label', snapLabel);
+          $('#closeMode').style.display = caps.offline_required ? 'inline-flex' : 'none';
+          const codex = isCodexHarness(s);
+          const label = s.harness_label || (codex ? 'Codex' : s.source === 'orca' ? 'Orca' : 'AGY');
+          const count = data.snapshots?.length || 0;
+          const snapshots = document.createElement('span');
+          snapshots.textContent = codex ? `快照/分支 ${count}` : `快照 ${count} 份`;
+          $('#metaText').replaceChildren(`${label} · ${s.step_count} ${codex ? '轮' : '步'}`, snapshots);
           renderBanner(data.health);
           renderTurns();
           const list = $('#turnsList');
-          setTimeout(() => { list.scrollTop = list.scrollHeight; }, 20);
+          list.setAttribute('aria-busy', 'false');
+          list.scrollTop = list.scrollHeight;
         } catch (e) {
-          $('#turnsList').innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`;
+          if (token !== revision) return;
+          currentData = null;
+          cards = [];
+          $('#bannerArea').replaceChildren();
+          showState('读取失败，请刷新重试。' + e.message);
+        } finally {
+          if (token === revision) updateControls();
         }
       }
 
       function renderBanner(h) {
+        if (!h || h.ok) return;
         const area = $('#bannerArea');
-        if (!h || h.ok) { area.innerHTML = ''; return; }
         const msg = h.issues?.[0]?.message || '发现异常';
         area.innerHTML = `<div class="banner">
           <span>⚠ ${esc(msg)}</span>
           ${h.can_auto_clean_zombies ? '<button class="danger" id="cleanZ">除尸</button>' : ''}
         </div>`;
         const btn = $('#cleanZ');
-        if (btn) btn.onclick = async () => {
-          if (!confirm('将先存快照并打开浏览器进度页，再自动除尸并重建分片。继续？')) return;
-          await request('executeJob', {
-            action: 'clean_zombies',
-            key: currentKey,
-            closeMode: $('#closeMode').value,
-            autoRestart: true
+        if (btn) btn.onclick = () => {
+          if (writing || !currentData || !confirm('确认清理残留记录并重建日志分片？清理前会保存快照。\n\n' + offlineWarning())) return;
+          return runWrite('正在启动脱离除尸器…', async () => {
+            const res = await request('executeJob', {
+              action: 'clean_zombies',
+              key: currentKey,
+              closeMode: $('#closeMode').value,
+              autoRestart: true
+            });
+            cancelPreview();
+            toast(res.warning || '清理任务已启动。', 5500);
           });
-          toast('已拉起脱离除尸器');
         };
       }
 
+      // Python computes spans in Unicode code points. Avoid splitting emoji into surrogate halves.
       function renderHighlighted(text, spans) {
         const src = String(text ?? '');
         if (!Array.isArray(spans) || !spans.length) return esc(src);
+        const chars = /[\uD800-\uDBFF]/.test(src) ? Array.from(src) : null;
+        const slice = (s, e) => esc(chars ? chars.slice(s, e).join('') : src.slice(s, e));
         const sorted = spans
-          .filter(sp => Array.isArray(sp) && sp.length >= 2)
-          .map(sp => [Number(sp[0]), Number(sp[1]), String(sp[2] ?? '')])
-          .filter(([s, e]) => Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s && e <= src.length)
+          .filter(sp => Array.isArray(sp) && Number.isSafeInteger(sp[0]) && Number.isSafeInteger(sp[1])
+            && sp[0] >= 0 && sp[1] > sp[0] && sp[1] <= (chars || src).length)
           .sort((a, b) => a[0] - b[0] || b[1] - a[1]);
         let cursor = 0;
         let out = '';
-        for (const [s, e, label] of sorted) {
+        for (const [s, e, label, type] of sorted) {
           if (s < cursor) continue;
-          out += esc(src.slice(cursor, s));
-          out += `<mark class="hl-safety" title="命中：${esc(label)}">${esc(src.slice(s, e))}</mark>`;
+          const cls = type === 'hl-semantic' ? 'hl-semantic' : 'hl-safety';
+          out += slice(cursor, s);
+          out += `<mark class="${cls}" title="命中：${esc(label)}">${slice(s, e)}</mark>`;
           cursor = e;
         }
-        out += esc(src.slice(cursor));
-        return out;
+        return out + slice(cursor);
+      }
+
+      function turnMarkup(t) {
+        const caps = currentCaps();
+        const isCodex = isCodexHarness();
+        const maxStep = isCodex ? currentData.timeline.turns.length : currentData.session.max_step_idx;
+        const isSoft = t.safety_suspect && t.safety_severity === 'soft';
+        const sem = getSem(t);
+        const semSus = Boolean(sem && sem.ok && sem.suspect);
+        const cls = ['turn'];
+        if (semSus) cls.push('safety-semantic');
+        else if (t.safety_suspect) cls.push(isSoft ? 'safety-soft' : 'safety');
+        const cutVal = isCodex ? (t.turn_index - 1) : (t.user_step_idx - 1);
+        const keepVal = isCodex ? t.turn_index : t.last_step_idx;
+        const canCut = isCodex ? t.turn_index >= 2 : t.user_step_idx > 0;
+        const canKeep = isCodex ? t.turn_index < maxStep : t.last_step_idx < maxStep;
+        const snippets = Array.isArray(t.safety_snippets) ? t.safety_snippets : [];
+        const hasThinkHit = snippets.some(sn => sn.where === 'thinking');
+        const thinkHtml = (t.thinking_zh || t.thinking_preview)
+          ? `<details class="think"><summary>${
+              t.thinking_zh
+                ? `💭 思考摘要（中译${hasThinkHit ? ' · 含命中' : ''}）`
+                : `💭 思考摘要${hasThinkHit ? '（含命中）' : ''}`
+            }</summary>${
+              t.thinking_zh
+                ? `<div class="think-zh">${renderHighlighted(t.thinking_zh, t.thinking_zh_highlight_spans)}</div>`
+                : `<pre>${renderHighlighted(t.thinking_preview, t.thinking_highlight_spans)}</pre>`
+            }</details>`
+          : '';
+        const snippetsHtml = snippets.length ? `<div class="safety-hits">
+            <div class="safety-hits-title">🔍 命中段落（${esc(t.safety_hit_count || snippets.length)} 处）</div>
+            ${snippets.map(sn => `<div class="safety-hit-item">
+              <span class="badge danger">${esc(sn.where_label || (sn.where === 'thinking' ? '思维链' : '回复'))}</span>
+              <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans)}</div>
+            </div>`).join('')}
+          </div>` : '';
+        const semHtml = semSus ? `<div class="semantic-hits">
+            <div style="font-weight:700"><span class="badge semantic">🟣 AI 检出</span> ${esc(sem.reason || '')}</div>
+            ${sem.explanation ? `<div style="color:var(--text-2)">${esc(sem.explanation)}</div>` : ''}
+          </div>` : '';
+        const mergedSpans = [
+          ...(Array.isArray(t.assistant_highlight_spans) ? t.assistant_highlight_spans.filter(Array.isArray).map(sp => [sp[0], sp[1], sp[2], 'hl-safety']) : []),
+          ...(semSus && Array.isArray(sem.spans) ? sem.spans.filter(Array.isArray).map(sp => [sp[0], sp[1], sp[2], 'hl-semantic']) : []),
+        ];
+        const canJudge = caps.semantic_judge !== false && Boolean(String(t.assistant_text || '').trim());
+        const index = esc(t.turn_index);
+        return `<div class="${cls.join(' ')}">
+          <div class="turn-head row">
+            <div class="turn-meta">
+              <strong>#${index}</strong>${isCodex ? '' : ` · step ${esc(t.user_step_idx)}..${esc(t.last_step_idx)}`}
+              ${t.safety_suspect ? `<span class="badge ${isSoft ? 'warn' : 'danger'}">${isSoft ? '🟠' : '🔴'} ${esc(t.safety_reason)}</span>` : ''}
+              ${sem?.ok ? (sem.suspect ? `<span class="badge semantic">🟣 ${esc(sem.reason || '软拒')}</span>` : '<span class="badge ok">✓ 已复检</span>') : ''}
+              <span class="badge ok anchor-label">保留至此</span>
+              <span class="badge danger prune-label">将切掉</span>
+            </div>
+            <div class="actions">
+              ${canJudge ? `<button data-judge="${index}" title="AI 复检，确认后将本轮摘录发送到配置的模型服务" aria-label="复检第 ${index} 轮">🤖</button>` : ''}
+              ${canCut ? `<button data-prune data-cut="${esc(cutVal)}" aria-label="切掉第 ${index} 轮及之后">🗑 切掉此轮起</button>` : ''}
+              ${canKeep ? `<button data-cut="${esc(keepVal)}" aria-label="保留至第 ${index} 轮">✂ 保留至此</button>` : ''}
+            </div>
+          </div>
+          <div class="turn-u">${esc(t.user_text || '[空消息/图片]')}</div>
+          ${snippetsHtml}
+          ${semHtml}
+          ${thinkHtml}
+          ${t.assistant_text ? `<div class="turn-a">${renderHighlighted(t.assistant_text, mergedSpans)}</div>` : ''}
+        </div>`;
       }
 
       function renderTurns() {
         const list = $('#turnsList');
-        const turns = currentData?.timeline?.turns || [];
-        const shown = safetyOnly ? turns.filter(t => t.safety_suspect) : turns;
-        if (!shown.length) {
-          list.innerHTML = `<div class="empty">${safetyOnly ? '没有扫到疑似拒答轮 🎉' : '暂无回合记录'}</div>`;
-          return;
-        }
-        const maxStep = currentData.session.max_step_idx;
-        list.innerHTML = shown.map(t => {
-          const isAnchor = keepStep !== null && t.last_step_idx === keepStep;
-          const isPruned = keepStep !== null && t.user_step_idx > keepStep;
-          const cls = ['turn'];
-          if (t.safety_suspect) cls.push('safety');
-          if (isAnchor) cls.push('anchor');
-          if (isPruned) cls.push('pruned');
-          const snippets = Array.isArray(t.safety_snippets) ? t.safety_snippets : [];
-          const hasThinkHit = snippets.some(sn => sn.where === 'thinking');
-          const thinkHtml = (t.thinking_zh || t.thinking_preview)
-            ? `<details class="think"><summary>${
-                t.thinking_zh
-                  ? `💭 思考摘要（中译${hasThinkHit ? ' · 含命中' : ''}）`
-                  : `💭 思考摘要${hasThinkHit ? '（含命中）' : ''}`
-              }</summary>${
-                t.thinking_zh
-                  ? `<div class="think-zh">${renderHighlighted(t.thinking_zh, t.thinking_zh_highlight_spans)}</div>`
-                  : `<pre>${renderHighlighted(t.thinking_preview, t.thinking_highlight_spans)}</pre>`
-              }</details>`
-            : '';
-          const snippetsHtml = snippets.length ? `<div class="safety-hits">
-              <div class="safety-hits-title">🔍 命中段落（${t.safety_hit_count || snippets.length} 处）</div>
-              ${snippets.map(sn => `<div class="safety-hit-item">
-                <span class="badge danger">${esc(sn.where_label || (sn.where === 'thinking' ? '思维链' : '回复'))}</span>
-                <div class="safety-hit-text">${renderHighlighted(sn.text, sn.spans)}</div>
-              </div>`).join('')}
-            </div>` : '';
-          return `<div class="${cls.join(' ')}">
-            <div class="turn-head">
-              <div>
-                <strong>#${t.turn_index}</strong> · step ${t.user_step_idx}..${t.last_step_idx}
-                ${t.safety_suspect ? `<span class="badge danger">⚠ ${esc(t.safety_reason)}</span>` : ''}
-                ${isAnchor ? '<span class="badge ok">保留至此</span>' : ''}
-                ${isPruned ? '<span class="badge danger">将切掉</span>' : ''}
-              </div>
-              <div style="display:flex;gap:4px">
-                ${t.user_step_idx > 0 ? `<button data-cut="${t.user_step_idx - 1}">🗑 切掉此轮起</button>` : ''}
-                ${t.last_step_idx < maxStep ? `<button data-cut="${t.last_step_idx}">✂ 保留至此</button>` : ''}
-              </div>
-            </div>
-            <div class="turn-u">${esc(t.user_text || '[空消息/图片]')}</div>
-            ${snippetsHtml}
-            ${thinkHtml}
-            ${t.assistant_text ? `<div class="turn-a">${renderHighlighted(t.assistant_text, t.assistant_highlight_spans)}</div>` : ''}
-          </div>`;
-        }).join('');
+        const turns = currentData.timeline.turns;
+        list.innerHTML = turns.map(turnMarkup).join('') + '<div id="emptyTurns" class="empty"></div>';
+        cards = turns.map((turn, index) => ({ turn, el: list.children[index] }));
+        applyFilter();
       }
 
-      async function pickCut(step) {
+      // Keep native scroll positions, keyboard focus and expanded summaries intact on selection.
+      function applyFilter() {
+        let count = 0;
+        for (const { turn, el } of cards) {
+          el.hidden = safetyOnly && !turn.safety_suspect && !getSem(turn)?.suspect;
+          if (!el.hidden) count++;
+        }
+        const empty = $('#emptyTurns');
+        empty.hidden = count > 0;
+        empty.textContent = safetyOnly ? '没有扫到疑似拒答或 AI 软拒轮 🎉' : '暂无回合记录';
+        $('#btnSafetyOnly').textContent = safetyOnly ? `⚠ 拒答筛选 · ${count}` : '⚠ 拒答筛选';
+      }
+
+      function markSelection() {
+        const codex = isCodexHarness();
+        for (const { turn, el } of cards) {
+          const end = codex ? turn.turn_index : turn.last_step_idx;
+          const start = codex ? turn.turn_index : turn.user_step_idx;
+          el.classList.toggle('anchor', keepStep !== null && end === keepStep);
+          el.classList.toggle('pruned', keepStep !== null && start > keepStep);
+        }
+      }
+
+      function cancelPreview() {
+        resetPreview();
+        markSelection();
+      }
+
+      async function pickCut(step, source) {
+        if (!currentData || writing || !Number.isSafeInteger(step) || step < 0) return;
+        resetPreview();
+        const token = previewRevision;
+        const isCodex = isCodexHarness();
         keepStep = step;
-        renderTurns();
+        markSelection();
         $('#cutFooter').classList.add('visible');
-        $('#cutTitle').textContent = `计算中（保留至 step ${step}）…`;
+        $('#cutTitle').classList.remove('error');
+        $('#cutTitle').textContent = isCodex ? `计算中（保留前 ${step} 轮）…` : `计算中（保留至 step ${step}）…`;
         $('#cutSub').textContent = '';
-        $('#btnApply').disabled = true;
+        source.scrollIntoView({ block: 'nearest' });
         try {
-          const res = await request('preview', { key: currentKey, keepMaxStep: step, syncOrca: true });
-          previewData = res.preview;
-          const p = previewData;
-          $('#cutTitle').textContent = `保留 ${p.keep_step_count} 步 · 将切掉 ${p.delete_steps} 步`;
-          $('#cutSub').textContent = `gen -${p.delete_gen_metadata} · exec -${p.delete_executor_metadata}` + (p.orca?.found ? ` · Orca -${p.orca.delete_items}` : '');
-          $('#btnApply').disabled = false;
+          const res = await request('preview', isCodex
+            ? { key: currentKey, keepTurns: step, mode: 'revert', syncOrca: true }
+            : { key: currentKey, keepMaxStep: step, syncOrca: true });
+          if (token !== previewRevision) return;
+          const p = res.preview;
+          if (!p || (isCodex ? (p.keep_turns !== step || (p.mode && p.mode !== 'revert') ||
+              !Array.isArray(p.expected_turn_ids) || !p.expected_turn_ids.length) : p.keep_max_step !== step)) {
+            throw new Error('预览与选择不一致，请刷新会话后重新选择');
+          }
+          if (isCodex) {
+            $('#closeMode').style.display = p.needs_orca_offline ? 'inline-flex' : 'none';
+            $('#cutTitle').textContent = `保留前 ${p.keep_turns} 轮 · 将切掉 ${p.delete_turns} 轮`;
+            $('#cutSub').textContent = `边界：${(p.boundary_assistant_preview || '').slice(0, 50)}` + (p.orca?.found ? ` · Orca -${p.orca.delete_items}项` : '');
+          } else {
+            $('#closeMode').style.display = 'inline-flex';
+            $('#cutTitle').textContent = `保留 ${p.keep_step_count} 步 · 将切掉 ${p.delete_steps} 步`;
+            $('#cutSub').textContent = `gen -${p.delete_gen_metadata} · exec -${p.delete_executor_metadata}` + (p.orca?.found ? ` · Orca -${p.orca.delete_items}` : '');
+          }
+          previewData = p;
+          $('#btnApply').disabled = writing;
+          if (source.matches(':focus')) source.scrollIntoView({ block: 'nearest' });
         } catch (e) {
+          if (token !== previewRevision) return;
+          $('#cutTitle').classList.add('error');
           $('#cutTitle').textContent = '预览失败：' + e.message;
         }
       }
 
-      $('#sessionSelect').onchange = e => { if (e.target.value) loadDetail(e.target.value); };
+      async function judgeTurn(index) {
+        const card = cards.find(c => c.turn.turn_index === index);
+        if (!card || judgeBusy || writing) return;
+        judgeBusy = true;
+        const token = revision;
+        updateControls();
+        const button = card.el.querySelector('[data-judge]');
+        button.textContent = '复检中…';
+        try {
+          const { config } = await request('judgeConfig');
+          if (token !== revision || writing) return;
+          if (!config?.enabled || !config.base_url) throw new Error('请先在网页版配置并启用 AI 复检。');
+          const endpoint = new URL(config.base_url);
+          if (!['http:', 'https:'].includes(endpoint.protocol) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+            throw new Error('请在网页版设置不含凭据、查询参数或片段的复检地址。');
+          }
+          if (!confirm(`要将第 ${index} 轮的提问、回复和已有的思考摘录发送到以下模型服务吗？\n\n${endpoint.href}\n\n外部服务可能保留这些内容。请确认其中没有密钥或其他敏感信息。`)) return;
+          const res = await request('judgeRun', {
+            key: currentKey, turnIndex: index, confirmedBaseUrl: config.base_url
+          }, 180000);
+          if (token !== revision) return;
+          const result = res.results?.[index];
+          if (!result?.ok) throw new Error(result?.error || '未获取有效复检结果');
+          if (!semanticByKey.has(currentKey)) semanticByKey.set(currentKey, new Map());
+          semanticByKey.get(currentKey).set(index, {
+            user: card.turn.user_text, reply: card.turn.assistant_text, result
+          });
+          const details = card.el.querySelector('details');
+          const template = document.createElement('template');
+          template.innerHTML = turnMarkup(card.turn);
+          const updated = template.content.firstElementChild;
+          if (details) updated.querySelector('details').replaceWith(details);
+          card.el.replaceWith(updated);
+          card.el = updated;
+          markSelection();
+          applyFilter();
+          toast(result.suspect ? 'AI 检出疑似措辞降级！' : 'AI 复检未见降级', 3500);
+        } catch (err) {
+          if (token === revision) toast('AI 复检失败：' + err.message, 4500);
+        } finally {
+          judgeBusy = false;
+          button.textContent = '🤖';
+          updateControls();
+        }
+      }
+
+      $('#sessionSelect').onchange = e => {
+        if (!writing && e.target.value) loadDetail(e.target.value);
+      };
       $('#turnsList').onclick = e => {
-        const b = e.target.closest('button[data-cut]');
-        if (b) pickCut(Number(b.dataset.cut));
+        const button = e.target.closest('button');
+        if (!button || button.disabled || writing) return;
+        if (button.hasAttribute('data-judge')) return judgeTurn(Number(button.dataset.judge));
+        if (button.hasAttribute('data-cut')) return pickCut(Number(button.dataset.cut), button);
       };
       $('#btnSafetyOnly').onclick = () => {
+        if (!currentData) return;
         safetyOnly = !safetyOnly;
-        $('#btnSafetyOnly').classList.toggle('primary', safetyOnly);
-        renderTurns();
+        $('#btnSafetyOnly').setAttribute('aria-pressed', String(safetyOnly));
+        applyFilter();
       };
-      $('#btnCancel').onclick = () => {
-        keepStep = null; previewData = null;
-        $('#cutFooter').classList.remove('visible');
-        renderTurns();
-      };
-      $('#btnApply').onclick = async () => {
-        if (keepStep === null || !previewData) return;
-        if (!confirm(`确认原地截断至 step ${keepStep}（切除 ${previewData.delete_steps} 步）？\n\n截断前会自动存快照。请先保存工作并独立备份，自动关停超时会强制结束进程。`)) return;
-        try {
-          await request('executeJob', {
-            action: 'truncate',
+      $('#btnCancel').onclick = cancelPreview;
+      document.addEventListener('keydown', e => {
+        if (writing || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+        if (e.key === '/' && !$('#sessionSelect').disabled) {
+          e.preventDefault();
+          $('#sessionSelect').focus();
+        }
+        if (e.key === 'Escape' && keepStep !== null) {
+          e.preventDefault();
+          cancelPreview();
+          $('#turnsList').focus({ preventScroll: true });
+        }
+      });
+      $('#btnApply').onclick = () => {
+        if (writing || !currentData || keepStep === null || !previewData) return;
+        const p = previewData;
+        const codex = isCodexHarness();
+        const target = currentData.session;
+        const name = `「${target.title || currentKey}」`;
+        if (codex && !p.needs_orca_offline) {
+          if (!confirm(`确认将 Codex 会话${name}原地截断至第 ${p.keep_turns} 轮（移除后 ${p.delete_turns} 轮）？\n\n默认不建备份分支，已发生的文件改动不会撤销。如需备份或归档接管引导，可点右上角「网页版」。`)) return;
+          return runWrite('正在截断，请稍候…', async () => {
+            const res = await request('codexExecute', {
+              id: target.conv_id,
+              keepTurns: p.keep_turns,
+              mode: 'revert',
+              makeBackup: false,
+              expectedTurnIds: p.expected_turn_ids
+            }, 95000);
+            toast(res.message || '截断完成！', 3500);
+            await loadDetail(currentKey);
+          });
+        }
+        const prompt = codex
+          ? `确认将 Orca · Codex 会话${name}截断至第 ${p.keep_turns} 轮？将移除 ${p.delete_turns} 轮并同步删除 Orca 中的 ${p.orca?.delete_items || 0} 项。\n\n将保存 Orca 快照，默认不建 Codex 备份分支。截断不会撤销文件改动。\n\n${offlineWarning()}`
+          : `确认将会话${name}截断至 step ${keepStep}（切除 ${p.delete_steps} 步）？截断前会保存快照。\n\n${offlineWarning()}`;
+        if (!confirm(prompt)) return;
+        return runWrite('正在启动脱离手术器…', async () => {
+          const res = await request('executeJob', {
             key: currentKey,
-            keepMaxStep: keepStep,
             syncOrca: true,
             closeMode: $('#closeMode').value,
-            autoRestart: true
+            autoRestart: true,
+            ...(codex
+              ? { action: 'codex_orca_truncate', keepTurns: p.keep_turns, makeBackup: false, expectedTurnIds: p.expected_turn_ids }
+              : { action: 'truncate', keepMaxStep: keepStep })
           });
-          toast('已拉起脱离手术器，请在浏览器查看进度');
-        } catch (e) {
-          toast('启动失败：' + e.message, 4000);
-        }
+          cancelPreview();
+          toast(res.warning || '截断任务已启动，请在浏览器查看进度。', 5500);
+        });
       };
-      $('#btnRefresh').onclick = () => loadSessions(false).then(() => currentKey && loadDetail(currentKey));
-      $('#btnSnap').onclick = async () => {
-        if (!currentKey) return;
-        try {
-          await request('createSnapshot', { key: currentKey, label: 'orca-manual' });
-          toast('快照已存入保险箱');
-          loadDetail(currentKey);
-        } catch (e) {
-          toast('存快照失败：' + e.message);
-        }
+      $('#btnRefresh').onclick = () => {
+        if (!writing) return loadSessions(!currentKey, true);
+      };
+      $('#btnSnap').onclick = () => {
+        if (!currentData || !currentCaps().snapshot_create) return;
+        return runWrite(`正在存${currentCaps().snapshot_label || '快照'}…`, async () => {
+          const res = await request('createSnapshot', { key: currentKey, label: 'orca-manual' });
+          toast(res.snapshot?.kind === 'codex_branch' ? '备份分支已创建！' : '快照已存入保险箱');
+          await loadDetail(currentKey);
+        });
       };
       $('#btnWeb').onclick = async () => {
         try {

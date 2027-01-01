@@ -30,6 +30,9 @@ _root = Path(_sandbox.name)
 with patch.dict(os.environ, {
     "HOME": str(_root),
     "USERPROFILE": str(_root),
+    "APPDATA": str(_root),
+    "LOCALAPPDATA": str(_root),
+    "CODEX_HOME": str(_root / "codex"),
     "ORCA_USER_DATA_PATH": str(_root / "orca"),
     "ANTIGRAVITY_DATA_DIR": str(_root / "agy"),
     "CONTEXT_SURGEON_DATA_DIR": str(_root / "data"),
@@ -444,6 +447,23 @@ def test_2_orca_dual_db_truncate_restore(tmp: Path) -> None:
     assert co.execute("SELECT last_sequence FROM journal_chat_state").fetchone()[0] == 12
     co.close()
 
+    # A manifest for two stores must include both databases, not just one.
+    manifest = Path(res["snapshot"]["dir"]) / "SNAPSHOT.json"
+    original = manifest.read_bytes()
+    before = (_sha256(orca_db), _sha256(agy_db))
+    for omitted in ("agy_db", "orca_db"):
+        record = json.loads(original)
+        record["files"] = [f for f in record["files"] if f["src"] != paths[omitted]]
+        manifest.write_text(json.dumps(record), encoding="utf-8")
+        try:
+            restore_snapshot(manifest.parent)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(f"Accepted a dual-store snapshot without {omitted}")
+        assert before == (_sha256(orca_db), _sha256(agy_db))
+    manifest.write_bytes(original)
+
     rst = restore_snapshot(res["snapshot"]["dir"], dry_run=False)
     assert rst["quick_checks"]["agent-session-domain.db"] == "ok"
     co2 = sqlite3.connect(str(orca_db))
@@ -589,16 +609,30 @@ def test_6_web_api_smoke(tmp: Path) -> None:
     data_dir.mkdir(parents=True, exist_ok=True)
     paths = _build_standalone_fixture(agy_dir, cid="synth-web-0001")
 
-    env = os.environ.copy()
+    env = {
+        k: v for k, v in os.environ.items()
+        if not k.startswith(("OPENAI_", "CODEX_", "ORCA_", "CONTEXT_SURGEON_", "ANTIGRAVITY_"))
+    }
     env["ANTIGRAVITY_DATA_DIR"] = str(agy_dir)
     env["ORCA_USER_DATA_PATH"] = str(orca_dir)
     env["CONTEXT_SURGEON_DATA_DIR"] = str(data_dir)
     env["HOME"] = env["USERPROFILE"] = str(tmp / "web_home")
+    env["APPDATA"] = env["LOCALAPPDATA"] = env["HOME"]
+    env["CODEX_HOME"] = str(tmp / "web_codex")
+    # This fixture exercises only AGY. Do not launch a CLI or inspect live apps.
+    bootstrap = """
+import functools, sys
+sys.path.insert(0, sys.argv.pop(1))
+import server
+server.list_all_sessions = functools.partial(server.list_all_sessions, include_codex=False)
+server._get_live = lambda: {}
+server.main()
+"""
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
     proc = subprocess.Popen(
-        [sys.executable, "-B", str(ROOT / "server.py"), "--port", str(port), "--no-open"],
+        [sys.executable, "-I", "-B", "-c", bootstrap, str(ROOT), "--port", str(port), "--no-open"],
         env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
     )
     try:

@@ -19,25 +19,45 @@ if str(ROOT) not in sys.path:
 from engine.config import (  # noqa: E402
     CREATE_NEW_PROCESS_GROUP,
     DETACHED_PROCESS,
-    JOBS_DIR,
     SNAPSHOTS_DIR,
     ensure_dirs,
     find_conflicting_processes,
     get_python_exe,
 )
-from engine.discovery import find_session_by_key, list_all_sessions  # noqa: E402
-from engine.surgeon import create_snapshot, list_snapshots, truncate_session, clean_zombie_chunks  # noqa: E402
-from engine.turns import check_health, load_session_turns  # noqa: E402
+from engine.job_guard import job_file, managed_snapshot, validate_options
+from engine.adapters import (  # noqa: E402
+    create_snapshot as adapter_create_snapshot,
+    find_session_by_key,
+    get_detail as adapter_get_detail,
+    get_health as adapter_get_health,
+    list_all_sessions,
+    list_snapshots as adapter_list_snapshots,
+    open_native as adapter_open_native,
+    preview as adapter_preview,
+)
+from engine.codex_engine import (  # noqa: E402
+    CodexCutError,
+    execute_codex_action,
+    find_codex_exe,
+    find_codex_processes,
+    open_codex_thread,
+)
+from engine.detectors import (  # noqa: E402
+    get_judge_config,
+    judge_turns_batch,
+    save_judge_config,
+)
 
 
-def launch_detached_job(payload: Dict) -> Dict:
+def launch_detached_job(payload: Dict, *, local_cli: bool = False) -> Dict:
     """Create a job JSON and spawn engine/detached_runner.py completely detached."""
+    validate_options(payload)
     ensure_dirs()
     action = payload.get("action", "truncate")
     close_mode = payload.get("close_mode", "auto")
     auto_restart = bool(payload.get("auto_restart", True))
 
-    if action in ("truncate", "clean_zombies"):
+    if action in ("truncate", "clean_zombies", "codex_orca_truncate"):
         key = payload.get("key", "")
         session = find_session_by_key(key)
         if not session:
@@ -45,12 +65,17 @@ def launch_detached_job(payload: Dict) -> Dict:
         paths = session["paths"]
         source = session["source"]
         title = session["title"]
+        if action == "codex_orca_truncate":
+            if source != "orca" or session.get("harness") != "codex":
+                raise ValueError("该动作需要 Orca · Codex 会话")
+            ids = payload.get("expected_turn_ids")
+            if payload.get("sync_orca", True) and (not ids or int(payload["keep_turns"]) >= len(ids)):
+                raise ValueError("同步截断需要有效的预览轮次，请重新预览")
+        elif not paths.get("agy_db") or source not in ("antigravity", "orca"):
+            raise ValueError("该动作需要 Antigravity 会话")
     elif action == "restore_snapshot":
         snap_dir = Path(payload.get("snapshot_dir", ""))
-        mf_path = snap_dir / "SNAPSHOT.json"
-        if not mf_path.exists():
-            raise FileNotFoundError(f"快照不存在：{snap_dir}")
-        mf = json.loads(mf_path.read_text(encoding="utf-8"))
+        mf = managed_snapshot(str(snap_dir), local_cli=local_cli)
         paths = mf.get("paths") or {}
         source = mf.get("source", "antigravity")
         title = mf.get("title", snap_dir.name)
@@ -58,7 +83,7 @@ def launch_detached_job(payload: Dict) -> Dict:
         raise ValueError(f"不支持的动作：{action}")
 
     job_id = datetime.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
-    job_path = JOBS_DIR / f"{job_id}.json"
+    job_path = job_file(job_id)
     job_state: Dict = {
         "job_id": job_id,
         "action": action,
@@ -78,10 +103,17 @@ def launch_detached_job(payload: Dict) -> Dict:
     if action == "truncate":
         job_state["keep_max_step"] = int(payload["keep_max_step"])
         job_state["sync_orca"] = bool(payload.get("sync_orca", True))
+    elif action == "codex_orca_truncate":
+        job_state["keep_turns"] = int(payload["keep_turns"])
+        job_state["make_backup"] = bool(payload.get("make_backup", False))
+        job_state["sync_orca"] = bool(payload.get("sync_orca", True))
+        job_state["expected_turn_ids"] = list(payload.get("expected_turn_ids") or [])
     elif action == "restore_snapshot":
-        job_state["snapshot_dir"] = str(Path(payload["snapshot_dir"]))
+        job_state["snapshot_dir"] = str(snap_dir.absolute())
+        job_state["local_cli"] = local_cli
 
-    job_path.write_text(json.dumps(job_state, ensure_ascii=False, indent=2), encoding="utf-8")
+    with job_path.open("x", encoding="utf-8") as out:
+        json.dump(job_state, out, ensure_ascii=False, indent=2)
 
     runner = str(ROOT / "engine" / "detached_runner.py")
     py_exe = get_python_exe()
@@ -99,10 +131,9 @@ def launch_detached_job(payload: Dict) -> Dict:
 
 
 def get_job_status(job_id: str) -> Dict:
-    safe_id = Path(job_id).name
-    p = JOBS_DIR / f"{safe_id}.json"
+    p = job_file(job_id)
     if not p.exists():
-        return {"ok": False, "error": f"找不到任务：{safe_id}"}
+        return {"ok": False, "error": f"找不到任务：{job_id}"}
     return json.loads(p.read_text(encoding="utf-8"))
 
 
@@ -116,7 +147,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Context Surgeon JSON CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
-    sub.add_parser("list-sessions")
+    p_list = sub.add_parser("list-sessions")
+    p_list.add_argument("--refresh", action="store_true")
 
     p_detail = sub.add_parser("detail")
     p_detail.add_argument("--key", required=True)
@@ -126,8 +158,25 @@ def main() -> None:
 
     p_prev = sub.add_parser("preview")
     p_prev.add_argument("--key", required=True)
-    p_prev.add_argument("--keep-max-step", type=int, required=True)
+    p_prev.add_argument("--keep-max-step", type=int, default=0)
+    p_prev.add_argument("--keep-turns", type=int, default=0)
+    p_prev.add_argument("--mode", default="revert")
     p_prev.add_argument("--no-sync-orca", action="store_true")
+
+    p_cexe = sub.add_parser("codex-execute")
+    p_cexe.add_argument("--payload-json", required=True)
+
+    p_copen = sub.add_parser("codex-open")
+    p_copen.add_argument("--id", required=True)
+
+    p_onative = sub.add_parser("open-native")
+    p_onative.add_argument("--key", required=True)
+
+    p_jcfg = sub.add_parser("judge-config")
+    p_jcfg.add_argument("--set-json", default="", help="Use - to read JSON from stdin. Never put API keys in arguments.")
+
+    p_jrun = sub.add_parser("judge-run")
+    p_jrun.add_argument("--payload-json", required=True)
 
     p_snaps = sub.add_parser("list-snapshots")
     p_snaps.add_argument("--key", default="")
@@ -148,57 +197,90 @@ def main() -> None:
     args = parser.parse_args()
     try:
         if args.cmd == "list-sessions":
-            sessions = list_all_sessions(check_live=False)
+            sessions = list_all_sessions(check_live=False, refresh_codex=args.refresh)
             live_orca = len(find_conflicting_processes("orca")) > 0
             live_agy = len(find_conflicting_processes("antigravity")) > 0
-            out_json({"ok": True, "sessions": sessions, "live": {"orca": live_orca, "antigravity": live_agy}})
+            live_codex = len(find_codex_processes()) > 0
+            out_json({
+                "ok": True,
+                "sessions": sessions,
+                "live": {
+                    "orca": live_orca,
+                    "antigravity": live_agy,
+                    "codex": live_codex,
+                    "codex_available": bool(find_codex_exe()),
+                },
+            })
         elif args.cmd == "detail":
-            s = find_session_by_key(args.key)
-            if not s:
-                out_json({"ok": False, "error": f"找不到会话：{args.key}"})
-                return
-            turns = load_session_turns(s["paths"])
-            health = check_health(s["paths"])
-            snaps = list_snapshots(session_key=args.key)
-            out_json({"ok": True, "session": s, "timeline": turns, "health": health, "snapshots": snaps})
+            detail = adapter_get_detail(args.key)
+            out_json({"ok": True, **detail})
         elif args.cmd == "health":
-            s = find_session_by_key(args.key)
-            if not s:
-                out_json({"ok": False, "error": f"找不到会话：{args.key}"})
-                return
-            out_json({"ok": True, "health": check_health(s["paths"])})
+            out_json({"ok": True, "health": adapter_get_health(args.key)})
         elif args.cmd == "preview":
-            s = find_session_by_key(args.key)
-            if not s:
-                out_json({"ok": False, "error": f"找不到会话：{args.key}"})
-                return
-            res = truncate_session(
-                s["paths"],
-                keep_max_step=args.keep_max_step,
-                sync_orca=not args.no_sync_orca,
-                dry_run=True,
-            )
+            params = {
+                "keep_max_step": args.keep_max_step,
+                "keep_turns": args.keep_turns or args.keep_max_step,
+                "mode": args.mode,
+                "sync_orca": not args.no_sync_orca,
+            }
+            res = adapter_preview(args.key, params)
             out_json({"ok": True, "preview": res})
+        elif args.cmd == "codex-execute":
+            payload = json.loads(args.payload_json)
+            validate_options(payload)
+            try:
+                res = execute_codex_action(
+                    str(payload.get("id") or payload.get("conv_id") or ""),
+                    keep_turns=int(payload["keep_turns"]),
+                    mode=str(payload.get("mode") or "revert"),
+                    make_backup=bool(payload.get("make_backup", False)),
+                    restore_archived=bool(payload.get("restore_archived", False)),
+                    expected_turn_ids=payload.get("expected_turn_ids"),
+                )
+                out_json(res)
+            except CodexCutError as ce:
+                out_json({"ok": False, "code": ce.code, "error": str(ce)})
+                sys.exit(1)
+        elif args.cmd == "codex-open":
+            out_json(open_codex_thread(args.id))
+        elif args.cmd == "open-native":
+            out_json(adapter_open_native(args.key))
+        elif args.cmd == "judge-config":
+            if args.set_json:
+                supplied = json.load(sys.stdin) if args.set_json == "-" else json.loads(args.set_json)
+                if args.set_json != "-" and supplied.get("api_key"):
+                    raise ValueError("请用 --set-json - 从标准输入读取密钥。")
+                cfg = save_judge_config(supplied)
+            else:
+                cfg = get_judge_config(include_probe=True)
+            out_json({"ok": True, "config": cfg})
+        elif args.cmd == "judge-run":
+            payload = json.loads(args.payload_json)
+            target = payload.get("confirmed_base_url")
+            if not isinstance(target, str) or not target.strip():
+                raise ValueError("请先确认 AI 复检的发送地址。")
+            key = str(payload.get("key") or "")
+            detail = adapter_get_detail(key)
+            turns = (detail.get("timeline") or {}).get("turns") or []
+            res = judge_turns_batch(
+                turns,
+                turn_indices=payload.get("turn_indices"),
+                max_turns=payload.get("max_turns"),
+                confirmed_base_url=target,
+            )
+            out_json(res)
         elif args.cmd == "preview-zombies":
-            s = find_session_by_key(args.key)
-            if not s:
-                out_json({"ok": False, "error": f"找不到会话：{args.key}"})
-                return
-            res = clean_zombie_chunks(s["paths"], dry_run=True)
+            res = adapter_preview(args.key, {"action": "clean_zombies"})
             out_json({"ok": True, "preview": res})
         elif args.cmd == "list-snapshots":
-            snaps = list_snapshots(session_key=args.key or None)
+            snaps = adapter_list_snapshots(args.key or None)
             out_json({"ok": True, "snapshots": snaps})
         elif args.cmd == "create-snapshot":
-            s = find_session_by_key(args.key)
-            if not s:
-                out_json({"ok": False, "error": f"找不到会话：{args.key}"})
-                return
-            snap = create_snapshot(s["paths"], label=args.label, backup_root=SNAPSHOTS_DIR)
+            snap = adapter_create_snapshot(args.key, label=args.label)
             out_json({"ok": True, "snapshot": snap})
         elif args.cmd == "launch-job":
             payload = json.loads(args.payload_json)
-            out_json(launch_detached_job(payload))
+            out_json(launch_detached_job(payload, local_cli=True))
         elif args.cmd == "job-status":
             out_json(get_job_status(args.id))
     except Exception as exc:

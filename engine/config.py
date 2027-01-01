@@ -285,7 +285,7 @@ def normalize_win_path(p: str | Path) -> str:
     return str(Path(p).resolve()) if p else ""
 
 
-def find_conflicting_processes(source: str, slot_hash: Optional[str] = None) -> List[Dict]:
+def find_conflicting_processes(source: str, slot_hash: Optional[str] = None, *, strict: bool = False) -> List[Dict]:
     """Return list of live processes holding locks/caches for the given source."""
     if os.name != "nt":
         # Process detection is only implemented on Windows.
@@ -317,25 +317,30 @@ def find_conflicting_processes(source: str, slot_hash: Optional[str] = None) -> 
         "-NoProfile",
         "-Command",
         (
-            f"Get-CimInstance Win32_Process | Where-Object {{ {ps_filter} }} | "
+            f"Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {{ {ps_filter} }} | "
             "Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress"
         ),
     ]
     creationflags = CREATE_NO_WINDOW if os.name == "nt" else 0
     proc = subprocess.run(
         cmd,
+        timeout=10,
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         creationflags=creationflags,
     )
+    if proc.returncode and strict:
+        raise RuntimeError("无法确认目标程序是否已退出，已停止操作。")
     txt = (proc.stdout or "").strip()
     if not txt:
         return []
     try:
         data = json.loads(txt)
-    except Exception:
+    except ValueError:
+        if strict:
+            raise RuntimeError("无法解析进程列表，已停止操作。")
         return []
     if isinstance(data, dict):
         data = [data]

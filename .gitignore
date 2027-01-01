@@ -31,6 +31,9 @@ SNAPSHOT.json
 backups/
 app-profile/
 runtime.json
+judge_config.json
+judge_config.json.*
+.codex/
 snapshots/
 jobs/
 

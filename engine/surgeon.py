@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
 from .config import CHUNK_SIZE, SNAPSHOTS_DIR
+from .orca_journal import apply_orca_journal_cutoff, resolve_orca_agy_cutoff
 from .proto_wire import (
     extract_step_timestamp,
     parse_executor_metadata_step,
@@ -24,8 +25,7 @@ from .proto_wire import (
 )
 from .turns import inspect_orca_continued_outside
 
-STEP_DASH_RE = re.compile(r"step-(\d+)")
-STEP_COLON_RE = re.compile(r":(?:turn:)?step:(\d+)$")
+resolve_orca_cutoff = resolve_orca_agy_cutoff
 
 
 def _sha256_file(path: Path) -> str:
@@ -234,120 +234,7 @@ def list_snapshots(backup_root: Path = SNAPSHOTS_DIR, session_key: Optional[str]
     return out
 
 
-def _extract_step_from_orca_item_id(item_id: str, native_id: str) -> Optional[int]:
-    if not native_id or native_id not in item_id:
-        return None
-    dec1 = unquote(item_id)
-    dec2 = unquote(dec1)
-    m = STEP_DASH_RE.search(dec2)
-    if m:
-        return int(m.group(1))
-    m2 = STEP_COLON_RE.search(dec1)
-    if m2:
-        return int(m2.group(1))
-    return None
-
-
-def resolve_orca_cutoff(
-    orca_db_path: str | Path,
-    orca_session_id: str,
-    orca_epoch: str,
-    native_id: str,
-    keep_max_step: int,
-) -> Dict:
-    """Resolve the exact Orca journal_items ordinal/sequence corresponding to keep_max_step."""
-    uri = "file:" + str(orca_db_path).replace("\\", "/") + "?mode=ro"
-    conn = sqlite3.connect(uri, uri=True, timeout=15.0)
-    try:
-        rows = conn.execute(
-            "SELECT ordinal, sequence, item_id, kind, message_role, payload_json "
-            "FROM journal_items WHERE session_id=? AND epoch=? ORDER BY ordinal",
-            (orca_session_id, orca_epoch),
-        ).fetchall()
-        if not rows:
-            return {"found": False, "reason": "no_journal_items"}
-
-        keep_max_ord = None
-        first_native_ord = None
-        anchor_preview = ""
-        anchor_role = ""
-
-        for ord_val, seq_val, item_id, kind, role, payload_json in rows:
-            step_num = _extract_step_from_orca_item_id(str(item_id), native_id)
-            if step_num is None:
-                continue
-            if first_native_ord is None:
-                first_native_ord = int(ord_val)
-            if step_num <= keep_max_step:
-                keep_max_ord = int(ord_val)
-                anchor_role = str(role or kind or "")
-                try:
-                    p = json.loads(payload_json)
-                    txt = "".join(
-                        b.get("text", "")
-                        for b in p.get("body", {}).get("blocks", [])
-                        if b.get("type") == "text"
-                    )
-                    anchor_preview = txt.replace("\n", " ")[:140]
-                except Exception:
-                    anchor_preview = ""
-
-        if keep_max_ord is None:
-            if first_native_ord is not None and first_native_ord > 1:
-                keep_max_ord = first_native_ord - 1
-                anchor_role = "pre-native"
-            else:
-                return {"found": False, "reason": "no_anchor_before_step"}
-
-        # Compute max sequence <= keep_max_ord
-        keep_max_seq = 0
-        del_item_ids: List[str] = []
-        del_msg_ids: List[str] = []
-        for ord_val, seq_val, item_id, _kind, _role, _pj in rows:
-            if int(ord_val) <= keep_max_ord:
-                if int(seq_val) > keep_max_seq:
-                    keep_max_seq = int(seq_val)
-            else:
-                iid = str(item_id)
-                del_item_ids.append(iid)
-                if iid.startswith("orca:"):
-                    del_msg_ids.append(iid[5:])
-
-        del_events_cnt = conn.execute(
-            "SELECT COUNT(*) FROM journal_events WHERE session_id=? AND sequence > ?",
-            (orca_session_id, keep_max_seq),
-        ).fetchone()[0]
-
-        # Extract the last kept user prompt preview for agent_session_records.lastTurn
-        last_user_preview = ""
-        for ord_val, _seq_val, _iid, kind, role, pj in reversed(rows):
-            if int(ord_val) <= keep_max_ord and kind == "message" and role == "user":
-                try:
-                    p = json.loads(pj)
-                    last_user_preview = "".join(
-                        b.get("text", "")
-                        for b in p.get("body", {}).get("blocks", [])
-                        if b.get("type") == "text"
-                    )[:200]
-                except Exception:
-                    pass
-                break
-
-        return {
-            "found": True,
-            "keep_max_ordinal": keep_max_ord,
-            "keep_max_sequence": keep_max_seq,
-            "delete_items": len(del_item_ids),
-            "delete_events": int(del_events_cnt),
-            "delete_msg_ids": len(del_msg_ids),
-            "anchor_role": anchor_role,
-            "anchor_preview": anchor_preview,
-            "last_user_preview": last_user_preview,
-            "_del_item_ids": del_item_ids,
-            "_del_msg_ids": del_msg_ids,
-        }
-    finally:
-        conn.close()
+# Orca AGY cutoff resolution moved to engine/orca_journal.py (aliased as resolve_orca_cutoff above).
 
 
 def _dedupe_and_filter_jsonl(
@@ -710,96 +597,14 @@ def truncate_session(
 
     # 7. Sync Orca agent-session-domain.db if requested
     if orca_plan and orca_plan.get("found"):
-        sid = paths["orca_session_id"]
-        epoch = paths["orca_epoch"]
-        keep_ord = orca_plan["keep_max_ordinal"]
-        keep_seq = orca_plan["keep_max_sequence"]
-        del_item_ids = orca_plan["_del_item_ids"]
-        del_msg_ids = orca_plan["_del_msg_ids"]
         mod_ms = mod_sec * 1000 + mod_nanos // 1_000_000
-
-        oc = sqlite3.connect(paths["orca_db"], timeout=30.0)
-        try:
-            with oc:
-                oc.execute(
-                    "DELETE FROM journal_items WHERE session_id=? AND epoch=? AND ordinal > ?",
-                    (sid, epoch, keep_ord),
-                )
-                oc.execute(
-                    "DELETE FROM journal_events WHERE session_id=? AND sequence > ?",
-                    (sid, keep_seq),
-                )
-                if del_item_ids:
-                    for i in range(0, len(del_item_ids), 400):
-                        batch = del_item_ids[i : i + 400]
-                        ph = ",".join("?" * len(batch))
-                        oc.execute(
-                            f"DELETE FROM journal_submission_attempts WHERE session_id=? AND epoch=? AND item_id IN ({ph})",
-                            (sid, epoch, *batch),
-                        )
-                        oc.execute(
-                            f"DELETE FROM journal_rewind_checkpoints WHERE session_id=? AND item_id IN ({ph})",
-                            (sid, *batch),
-                        )
-                        oc.execute(
-                            f"DELETE FROM journal_item_aliases WHERE session_id=? AND epoch=? AND item_id IN ({ph})",
-                            (sid, epoch, *batch),
-                        )
-                        oc.execute(
-                            f"DELETE FROM journal_input_end_observations WHERE session_id=? AND epoch=? AND source_item_key IN ({ph})",
-                            (sid, epoch, *batch),
-                        )
-                if del_msg_ids:
-                    for i in range(0, len(del_msg_ids), 400):
-                        batch = del_msg_ids[i : i + 400]
-                        ph = ",".join("?" * len(batch))
-                        oc.execute(
-                            f"DELETE FROM journal_send_receipts WHERE session_id=? AND epoch=? AND message_id IN ({ph})",
-                            (sid, epoch, *batch),
-                        )
-                oc.execute(
-                    "DELETE FROM journal_outline_cache WHERE session_id=? AND epoch=?",
-                    (sid, epoch),
-                )
-                oc.execute(
-                    """
-                    UPDATE journal_chat_state
-                    SET last_sequence = ?,
-                        retained_sequence = MIN(retained_sequence, ?),
-                        queue_revision = CASE WHEN queue_revision > ? THEN ? ELSE queue_revision END,
-                        accepted_handover_sequence = CASE WHEN accepted_handover_sequence > ? THEN ? ELSE accepted_handover_sequence END,
-                        queue_failure_boundary = CASE WHEN queue_failure_boundary > ? THEN 0 ELSE queue_failure_boundary END,
-                        derived_turn_item_id = NULL,
-                        last_activity_at = ?
-                    WHERE session_id = ? AND epoch = ?
-                    """,
-                    (keep_seq, keep_seq, keep_seq, keep_seq, keep_seq, keep_seq, keep_seq, mod_ms, sid, epoch),
-                )
-                rec_row = oc.execute(
-                    "SELECT record_json FROM agent_session_records WHERE session_id=?",
-                    (sid,),
-                ).fetchone()
-                if rec_row and rec_row[0]:
-                    rec = json.loads(rec_row[0])
-                    rec["updatedAt"] = mod_ms
-                    rec["lastTurn"] = {
-                        "state": "settled",
-                        "at": mod_ms,
-                        "outcome": "success",
-                        "prompt": orca_plan.get("last_user_preview", ""),
-                        "reply": orca_plan.get("anchor_preview", ""),
-                    }
-                    oc.execute(
-                        "UPDATE agent_session_records SET record_json=? WHERE session_id=?",
-                        (json.dumps(rec, ensure_ascii=False, separators=(",", ":")), sid),
-                    )
-            oc.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-            ic_oc = oc.execute("PRAGMA integrity_check").fetchone()[0]
-            if ic_oc != "ok":
-                raise RuntimeError(f"integrity_check failed on Orca DB: {ic_oc}")
-            preview["orca_integrity_check"] = ic_oc
-        finally:
-            oc.close()
+        preview["orca_integrity_check"] = apply_orca_journal_cutoff(
+            paths["orca_db"],
+            paths["orca_session_id"],
+            paths["orca_epoch"],
+            orca_plan,
+            mod_ms,
+        )
 
     preview["integrity_check"] = "ok"
     return preview
@@ -988,7 +793,11 @@ def restore_snapshot(snapshot_dir: str | Path, dry_run: bool = False) -> Dict:
 
     # Verify all recorded files before clearing any live WAL or chunks.
     # Destinations come from the manifest. Only restore trusted snapshots.
-    if not files or not paths.get("agy_db") or not any(f.get("src") == paths["agy_db"] for f in files):
+    has_agy_target = bool(paths.get("agy_db")) and any(f.get("src") == paths["agy_db"] for f in files)
+    has_orca_target = bool(paths.get("orca_db")) and any(f.get("src") == paths["orca_db"] for f in files)
+    if (not (has_agy_target or has_orca_target)
+            or (paths.get("agy_db") and not has_agy_target)
+            or (paths.get("orca_db") and not has_orca_target)):
         raise ValueError("Snapshot is missing its session database")
     for f in files:
         payload = (sdir / f["rel"]).resolve()

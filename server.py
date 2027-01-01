@@ -7,7 +7,9 @@ import datetime
 import hashlib
 import json
 import os
+import secrets
 import socket
+import threading
 import subprocess
 import sys
 import time
@@ -15,6 +17,7 @@ import traceback
 import urllib.parse
 import urllib.request
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -31,36 +34,85 @@ from engine.config import (  # noqa: E402
     DEFAULT_PORT,
     DETACHED_PROCESS,
     PORT_SEARCH_END,
-    SNAPSHOTS_DIR,
     ensure_dirs,
     find_conflicting_processes,
     register_runtime_config,
 )
-from engine.discovery import find_session_by_key, list_all_sessions  # noqa: E402
-from engine.surgeon import clean_zombie_chunks, create_snapshot, list_snapshots, truncate_session  # noqa: E402
-from engine.turns import check_health, load_session_turns  # noqa: E402
+from engine.adapters import (  # noqa: E402
+    create_snapshot as adapter_create_snapshot,
+    get_detail as adapter_get_detail,
+    get_health as adapter_get_health,
+    list_all_sessions,
+    list_snapshots as adapter_list_snapshots,
+    open_native as adapter_open_native,
+    preview as adapter_preview,
+)
+from engine.codex_engine import (  # noqa: E402
+    CodexCutError,
+    execute_codex_action,
+    find_codex_exe,
+    find_codex_processes,
+    open_codex_thread,
+)
+from engine.job_guard import BusyError, validate_options
+from engine.detectors import (  # noqa: E402
+    get_judge_config,
+    judge_turns_batch,
+    save_judge_config,
+)
 
 WEB_INDEX = ROOT / "web" / "index.html"
 WEB_ICON_ICO = ROOT / "web" / "icon.ico"
 WEB_ICON_PNG = ROOT / "web" / "icon.png"
+WEB_ICON_SVG = ROOT / "web" / "icon.svg"
 APP_PROFILE_DIR = BACKUP_ROOT / "app-profile"
 SERVER_LOG = BACKUP_ROOT / "server.log"
 _NO_PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-_UI_VER_CACHE: dict = {"sig": None, "ver": ""}
+_UI_VER_CACHE = (None, "")
+_MAX_BODY = 8 * 1024 * 1024
+_LIVE_LOCK = threading.Lock()
+_live_cache = (0.0, None)
+
+
+def _get_live() -> dict:
+    """Share concurrent UI refreshes, never used to decide if writing is safe."""
+    global _live_cache
+    with _LIVE_LOCK:
+        timestamp, cached = _live_cache
+        if cached is not None and time.monotonic() - timestamp < 1:
+            return cached.copy()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            checks = {
+                "orca": pool.submit(find_conflicting_processes, "orca"),
+                "antigravity": pool.submit(find_conflicting_processes, "antigravity"),
+                "codex": pool.submit(find_codex_processes),
+            }
+            live = {"codex_available": bool(find_codex_exe())}
+            for name, check in checks.items():
+                processes = check.result()
+                live[name] = bool(processes)
+                live[name + "_count"] = len(processes)
+        _live_cache = (time.monotonic(), live)
+        return live.copy()
+
+
+class _BodyTooLarge(ValueError):
+    pass
 
 
 def _get_ui_version() -> str:
+    global _UI_VER_CACHE
     try:
         st = WEB_INDEX.stat()
         sig = (st.st_mtime_ns, st.st_size)
     except OSError:
         return ""
-    if _UI_VER_CACHE["sig"] == sig:
-        return _UI_VER_CACHE["ver"]
+    cached_sig, cached_version = _UI_VER_CACHE
+    if cached_sig == sig:
+        return cached_version
     try:
         ver = hashlib.sha256(WEB_INDEX.read_bytes()).hexdigest()[:12]
-        _UI_VER_CACHE["sig"] = sig
-        _UI_VER_CACHE["ver"] = ver
+        _UI_VER_CACHE = (sig, ver)
         return ver
     except Exception:
         return ""
@@ -176,14 +228,25 @@ def _is_own_server_running(port: int) -> bool:
 
 
 class SurgeonHandler(BaseHTTPRequestHandler):
+    timeout = 15  # Bound slow header/body reads, independent of operation time.
+
+    def end_headers(self) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        super().end_headers()
+
     def _local_request(self) -> bool:
         port = self.server.server_port
         host = self.headers.get("Host", "").lower()
         origin = self.headers.get("Origin")
-        if host not in (f"127.0.0.1:{port}", f"localhost:{port}") or (
-            origin is not None and origin != f"http://{host}"
-        ):
-            self.send_error(HTTPStatus.FORBIDDEN)
+        if (len(self.headers.get_all("Host", [])) != 1
+                or host not in (f"127.0.0.1:{port}", f"localhost:{port}")
+                or len(self.headers.get_all("Origin", [])) > 1
+                or (origin is not None and origin != f"http://{host}")
+                or (self.path.startswith("/api/") and
+                    self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin", "none"))):
+            self._send_json({"ok": False, "error": "仅允许本地同源请求"}, HTTPStatus.FORBIDDEN)
             return False
         return True
 
@@ -200,8 +263,18 @@ class SurgeonHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _send_html(self, path: Path) -> None:
-        raw = path.read_bytes()
+        nonce = secrets.token_urlsafe(24)
+        raw_bytes = path.read_bytes()
+        if b"<script>" in raw_bytes:
+            head, tail = raw_bytes.rsplit(b"<script>", 1)
+            raw = head + f'<script nonce="{nonce}">'.encode() + tail
+        else:
+            raw = raw_bytes
         self.send_response(200)
+        self.send_header("Content-Security-Policy", (
+            f"default-src 'self'; script-src 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+        ))
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Content-Length", str(len(raw)))
@@ -222,19 +295,57 @@ class SurgeonHandler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
 
     def _read_json_body(self) -> dict:
-        length = int(self.headers.get("Content-Length", "0") or "0")
-        if length <= 0:
+        sizes = self.headers.get_all("Content-Length", [])
+        if ("Transfer-Encoding" in self.headers or len(sizes) != 1
+                or not sizes[0].isascii() or not sizes[0].isdecimal()):
+            raise ValueError("无效的请求长度")
+        length = int(sizes[0])
+        if length > _MAX_BODY:
+            raise _BodyTooLarge("请求体过大")
+        raw = self.rfile.read(length)
+        if len(raw) != length:
+            raise ValueError("请求体不完整")
+        if not raw:
             return {}
-        return json.loads(self.rfile.read(length).decode("utf-8"))
+        try:
+            body = json.loads(raw.decode("utf-8"))
+        except (UnicodeError, ValueError, RecursionError) as exc:
+            raise ValueError("无法解析 JSON 请求") from exc
+        if not isinstance(body, dict):
+            raise ValueError("请求必须为 JSON 对象")
+        return body
+
+    def _error(self, exc: Exception) -> None:
+        if isinstance(exc, (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)):
+            self.close_connection = True
+            return
+        if isinstance(exc, _BodyTooLarge):
+            status = HTTPStatus.REQUEST_ENTITY_TOO_LARGE
+        elif isinstance(exc, BusyError):
+            status = HTTPStatus.CONFLICT
+        elif isinstance(exc, (ValueError, KeyError, TypeError, CodexCutError)):
+            status = HTTPStatus.BAD_REQUEST
+        elif isinstance(exc, FileNotFoundError):
+            status = HTTPStatus.NOT_FOUND
+        elif isinstance(exc, (TimeoutError, subprocess.TimeoutExpired)):
+            status = HTTPStatus.GATEWAY_TIMEOUT
+        else:
+            status = HTTPStatus.INTERNAL_SERVER_ERROR
+        payload = {"ok": False, "error": str(exc)}
+        if isinstance(exc, CodexCutError):
+            payload["code"] = exc.code
+        self._send_json(payload, status)
 
     def do_GET(self) -> None:
         if not self._local_request():
             return
-        parsed = urllib.parse.urlparse(self.path)
-        qs = urllib.parse.parse_qs(parsed.query)
         try:
+            parsed = urllib.parse.urlparse(self.path)
+            qs = urllib.parse.parse_qs(parsed.query, max_num_fields=32)
             if parsed.path in ("/", "/index.html"):
                 self._send_html(WEB_INDEX)
+            elif parsed.path == "/icon.svg":
+                self._send_binary(WEB_ICON_SVG, "image/svg+xml; charset=utf-8")
             elif parsed.path == "/favicon.ico":
                 self._send_binary(WEB_ICON_ICO, "image/x-icon")
             elif parsed.path == "/icon.png":
@@ -247,83 +358,116 @@ class SurgeonHandler(BaseHTTPRequestHandler):
                     "display": "standalone",
                     "background_color": "#0f1117",
                     "theme_color": "#0f1117",
-                    "icons": [{"src": "/icon.png", "sizes": "256x256", "type": "image/png"}],
+                    "icons": [
+                        {"src": "/icon.svg?v=2", "sizes": "any", "type": "image/svg+xml"},
+                        {"src": "/icon.png?v=2", "sizes": "256x256", "type": "image/png"},
+                    ],
                 })
             elif parsed.path == "/api/ping":
-                self._send_json({"ok": True, "app": "context-surgeon", "version": "0.1.0", "ui_version": _get_ui_version()})
+                self._send_json({"ok": True, "app": "context-surgeon", "version": "0.1.0-preview.2", "ui_version": _get_ui_version()})
             elif parsed.path == "/api/sessions":
-                sessions = list_all_sessions(check_live=False)
-                live_orca = find_conflicting_processes("orca")
-                live_agy = find_conflicting_processes("antigravity")
-                self._send_json({
-                    "ok": True,
-                    "sessions": sessions,
-                    "live": {
-                        "orca": len(live_orca) > 0,
-                        "orca_count": len(live_orca),
-                        "antigravity": len(live_agy) > 0,
-                        "antigravity_count": len(live_agy),
-                    },
-                })
+                refresh_codex = (qs.get("refresh") or [""])[0] in ("1", "true", "yes")
+                sessions = list_all_sessions(check_live=False, refresh_codex=refresh_codex)
+                self._send_json({"ok": True, "sessions": sessions, "live": _get_live()})
+            elif parsed.path == "/api/live":
+                self._send_json({"ok": True, "live": _get_live()})
             elif parsed.path == "/api/session":
                 key = (qs.get("key") or [""])[0]
-                s = find_session_by_key(key)
-                if not s:
-                    self._send_json({"ok": False, "error": f"找不到会话：{key}"}, status=404)
-                    return
-                timeline = load_session_turns(s["paths"])
-                health = check_health(s["paths"])
-                snaps = list_snapshots(session_key=key)
-                self._send_json({"ok": True, "session": s, "timeline": timeline, "health": health, "snapshots": snaps})
+                try:
+                    detail = adapter_get_detail(key)
+                    self._send_json({"ok": True, **detail})
+                except FileNotFoundError as fnf:
+                    self._send_json({"ok": False, "error": str(fnf)}, status=404)
+            elif parsed.path == "/api/health":
+                key = (qs.get("key") or [""])[0]
+                try:
+                    health = adapter_get_health(key)
+                    self._send_json({"ok": True, "health": health})
+                except FileNotFoundError as fnf:
+                    self._send_json({"ok": False, "error": str(fnf)}, status=404)
             elif parsed.path == "/api/snapshots":
                 key = (qs.get("key") or [""])[0]
-                self._send_json({"ok": True, "snapshots": list_snapshots(session_key=key or None)})
+                self._send_json({"ok": True, "snapshots": adapter_list_snapshots(key or None)})
+            elif parsed.path == "/api/judge/config":
+                self._send_json({"ok": True, "config": get_judge_config(include_probe=True)})
             elif parsed.path == "/api/job":
                 job_id = (qs.get("id") or [""])[0]
                 self._send_json(get_job_status(job_id))
             else:
                 self._send_json({"ok": False, "error": "Not found"}, status=HTTPStatus.NOT_FOUND)
         except Exception as exc:
-            self._send_json({"ok": False, "error": str(exc)}, status=500)
+            self._error(exc)
 
     def do_POST(self) -> None:
         if not self._local_request():
             return
-        if self.headers.get_content_type() != "application/json":
-            self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+        if len(self.headers.get_all("Content-Type", [])) != 1 or self.headers.get_content_type() != "application/json":
+            self._send_json({"ok": False, "error": "仅接受 application/json"}, HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
             return
-        parsed = urllib.parse.urlparse(self.path)
         try:
+            parsed = urllib.parse.urlparse(self.path)
             body = self._read_json_body()
+            if parsed.path in ("/api/preview", "/api/codex/execute", "/api/execute"):
+                validate_options(body)
             if parsed.path == "/api/preview":
                 key = str(body.get("key", ""))
-                s = find_session_by_key(key)
-                if not s:
-                    self._send_json({"ok": False, "error": f"找不到会话：{key}"}, status=404)
-                    return
-                if body.get("action") == "clean_zombies":
-                    res = clean_zombie_chunks(s["paths"], dry_run=True)
-                else:
-                    keep_max_step = int(body["keep_max_step"])
-                    sync_orca = bool(body.get("sync_orca", True))
-                    res = truncate_session(s["paths"], keep_max_step=keep_max_step, sync_orca=sync_orca, dry_run=True)
-                self._send_json({"ok": True, "preview": res})
+                try:
+                    res = adapter_preview(key, body)
+                    self._send_json({"ok": True, "preview": res})
+                except FileNotFoundError as fnf:
+                    self._send_json({"ok": False, "error": str(fnf)}, status=404)
+            elif parsed.path == "/api/codex/execute":
+                try:
+                    res = execute_codex_action(
+                        str(body.get("id") or body.get("conv_id") or ""),
+                        keep_turns=int(body["keep_turns"]),
+                        mode=str(body.get("mode") or "revert"),
+                        make_backup=bool(body.get("make_backup", False)),
+                        restore_archived=bool(body.get("restore_archived", False)),
+                        expected_turn_ids=body.get("expected_turn_ids"),
+                    )
+                    self._send_json(res)
+                except CodexCutError as ce:
+                    self._send_json({"ok": False, "code": ce.code, "error": str(ce)}, status=409 if ce.code == "thread_in_use" else 400)
+            elif parsed.path == "/api/codex/open":
+                self._send_json(open_codex_thread(str(body.get("id") or "")))
+            elif parsed.path == "/api/open-native":
+                self._send_json(adapter_open_native(str(body.get("key") or "")))
             elif parsed.path == "/api/snapshot/create":
                 key = str(body.get("key", ""))
                 label = str(body.get("label", "manual"))
-                s = find_session_by_key(key)
-                if not s:
-                    self._send_json({"ok": False, "error": f"找不到会话：{key}"}, status=404)
-                    return
-                snap = create_snapshot(s["paths"], label=label, backup_root=SNAPSHOTS_DIR)
-                self._send_json({"ok": True, "snapshot": snap})
+                try:
+                    snap = adapter_create_snapshot(key, label=label)
+                    self._send_json({"ok": True, "snapshot": snap})
+                except FileNotFoundError as fnf:
+                    self._send_json({"ok": False, "error": str(fnf)}, status=404)
+            elif parsed.path == "/api/judge/config":
+                try:
+                    cfg = save_judge_config(body)
+                    self._send_json({"ok": True, "config": cfg})
+                except ValueError as ve:
+                    self._send_json({"ok": False, "error": str(ve)}, status=400)
+            elif parsed.path == "/api/judge/run":
+                target = body.get("confirmed_base_url")
+                if not isinstance(target, str) or not target.strip():
+                    raise ValueError("请先确认 AI 复检的发送地址。")
+                key = str(body.get("key") or "")
+                detail = adapter_get_detail(key)
+                turns = (detail.get("timeline") or {}).get("turns") or []
+                res = judge_turns_batch(
+                    turns,
+                    turn_indices=body.get("turn_indices"),
+                    max_turns=body.get("max_turns"),
+                    confirmed_base_url=target,
+                )
+                self._send_json(res)
             elif parsed.path == "/api/execute":
                 res = launch_detached_job(body)
                 self._send_json(res)
             else:
                 self._send_json({"ok": False, "error": "Not found"}, status=HTTPStatus.NOT_FOUND)
         except Exception as exc:
-            self._send_json({"ok": False, "error": str(exc)}, status=500)
+            self._error(exc)
 
 
 def pick_port(requested: Optional[int]) -> tuple[int, bool]:

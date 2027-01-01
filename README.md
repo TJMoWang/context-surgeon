@@ -2,25 +2,34 @@
 
 [English](README.en.md)
 
-**在本机原地截断 Orca 和独立版 Antigravity 会话，保留会话 ID 与选定位置之前的记录。**
+**在本机查看和整理 Antigravity 与 Codex 会话，支持独立使用和 Orca 侧边栏。** 选定最后要保留的一轮，先预览，再决定如何处理后面的内容。
 
-核心逻辑只用标准库。本地服务仅监听 `127.0.0.1`，不上传会话数据。
+核心逻辑只用标准库。本地服务仅监听 `127.0.0.1`。可选的 AI 复检默认关闭，开启并确认后会向指定的模型服务发送对话摘录。
 
 > [!WARNING]
 > **Windows 预览版。** 写入前请保存工作、完全退出相关应用，并独立备份完整数据目录。恢复快照会覆盖其中的共享数据库，可能回退其他会话的新内容。**恢复前不会自动另存当前状态。** 建议先运行[离线测试](#离线测试)。
 
 ## 核心能力
 
-- **真·原地截断（双端支持）**
+### Codex 会话
+
+- **从这里开分支**会新建一条保留选中轮次及其前文的会话，原会话保持完整。想试另一条路线时，建议先用分支。
+- **原地截断**会移除后续轮次。工具先核对预览时的轮次和当前状态。会话被占用、目标仍在执行或内容已变化时，请先停止操作并刷新。需要保留副本时，请在截断前勾选创建备份分支。
+- **Orca 中的 Codex** 可同步裁切关联的聊天记录。同步时会先保存 Orca 数据库快照。这个快照无法恢复 Codex 线程。两边可能只完成一边，遇到失败先分别核对。
+- 程序通过本机 Codex App Server 操作线程，不直接修改 Codex 的 JSONL 或 SQLite 文件。**截断与分支都不会撤销代码、文件或外部操作。**
+
+### Antigravity 会话
+
+- **原地截断**
   - **独立版 Antigravity**：同步截断会话 `.db`（`steps`、`gen_metadata`、`executor_metadata`）、`conversation_summaries.db`（`raw_summary` 与 FTS5 `conversations_fts`）、`agyhub_summaries_proto.pb`、`chapter_titles/<id>.pb`、`transcript*.jsonl`、`logs/chunks/` 100KB 分片与孤儿 `steps/` 目录。
   - **Orca 桌面端**：同步截断 Antigravity 底层会话与 Orca `agent-session-domain.db`（`journal_items`、`journal_events`、`journal_chat_state` 及关联索引表），保留原会话 ID 和截断点之前的记录。
 - **防僵尸复活与历史倒灌防误删锁**
-  - 每次截断均同步重建 `logs/chunks/transcript*/` 100KB 分片，避免重启时旧分片把已删消息重新拼回引发“起死回生”。
-  - 自动体检重号僵尸记录、底库不存在的残留步、缺失对话步及分片字节不一致；对 Orca 聊天流中的 `continued-outside` 导入项增加严格双锁——仅当**属于当前底层会话**且**位于队尾**时才亮红灯并允许自动清理，历史中段旧痕迹绝不误删。
+  - 每次截断 Antigravity 会话均同步重建 `logs/chunks/transcript*/` 100KB 分片，避免重启时旧分片把已删消息重新拼回引发“起死回生”。
+  - 自动体检重号僵尸记录、底库不存在的残留步、缺失对话步及分片字节不一致；对 Orca 聊天流中的 `continued-outside` 导入项增加严格双锁——仅当**属于当前底层会话**且**位于队尾**时才亮红灯并允许自动清理，保留历史中段的导入记录。
 - **关键词高亮摘录**
   - 自动标记疑似拒答/风控命中轮次（如 `safety filter`、`policy`、常见拒答句式），直接在卡片内拎出命中段落摘录并高亮标出关键词（回复与思维链均支持），供人工核对。
 - **时光机快照与脱离执行器**
-  - 通过界面执行截断或清理时，写入前自动保存快照（默认位于 `~/.context-surgeon/snapshots/`）。
+  - 通过界面执行 Antigravity 截断或清理时，写入前自动保存快照（默认位于 `~/.context-surgeon/snapshots/`）。
   - `detached_runner.py` 可等待手动退出或自动关停目标应用，完成操作后可选重启。自动关停超时会强制结束残留进程。
 - **可选中译思考摘要读取**
   - 严格只读：自动提取会话内 `step_type=101` 的 Hook 中译思考块，或只读匹配本地 `*cot-zh-fast*/storage.json` 缓存（未安装时静默跳过，零报错）。
@@ -28,11 +37,19 @@
   - 自带无黑框桌面启动器（优先使用本机 Chrome/Edge `--app=` 独立窗口外壳，专属多尺寸图标）与「↻ 刷新」前端版本自动检测（`ui_version`）。
   - 附带 `orca-plugin/` 原生侧边栏插件，选中回合即可预览并拉起脱离手术。
 
+## 可选的 AI 复检
+
+本地规则会标出可能需要复核的句子。若要比较请求与回复中是否换了责任人、弱化了要求，可在「AI 复检」填写兼容 OpenAI 接口的地址和模型名。结果仅供人工核对。
+
+- 本机回环地址可用 HTTP，远程地址须用 HTTPS。启用后可查询本机模型列表。每次复检会先显示目的地址，确认后才发送所选轮次的提问、回复和已有思考摘要摘录。
+- 密钥保存在数据目录下的 `judge_config.json`，**本机明文保存**。更换地址不会沿用旧密钥，请勿分享配置、日志或快照。
+
 ## 快速上手
 
 ### 环境要求
 
 - **Python 3.10+**（标准库即可，无需 `pip install`）
+- 使用 Codex 功能需要支持相应 App Server 接口的本机 Codex。若当前版本不支持原地截断，请先尝试分支。
 - **Node.js 22+ 和 Orca 1.4.248+**（仅使用可选的 Orca 侧边栏插件时需要）
 - **平台说明**：本预览面向 **Windows 10/11**。macOS / Linux 仅预留路径探测，未实现占用进程检测，请勿在这些平台执行写入。
 
@@ -80,6 +97,7 @@ orca plugin install .\orca-plugin --json
 | `CONTEXT_SURGEON_DATA_DIR` | 快照、任务日志与独立窗口配置目录 | `~/.context-surgeon`（若上级存在 `backups/context-surgeon` 则自动兼容沿用） |
 | `ORCA_USER_DATA_PATH` | Orca 用户数据目录 | Windows `%APPDATA%\orca` / macOS `~/Library/Application Support/orca` / Linux `~/.config/orca` |
 | `ORCA_CLI_COMMAND` | Orca CLI 可执行文件 | `PATH` 中的 `orca` |
+| `CONTEXT_SURGEON_CODEX_EXE` | Codex 可执行文件 | `PATH` 或 Windows 版 Codex 附带的程序 |
 | `CONTEXT_SURGEON_ORCA_EXE` | Orca 桌面主程序路径 | 由 CLI 路径推导 / 注册表 / 常见安装目录 |
 | `ANTIGRAVITY_DATA_DIR` | 独立版 Antigravity 数据目录 | `~/.gemini/antigravity` |
 | `CONTEXT_SURGEON_ANTIGRAVITY_EXE` | Antigravity 主程序路径 | 注册表 / 常见安装目录 / `PATH` |
@@ -92,7 +110,17 @@ orca plugin install .\orca-plugin --json
 python tests/test_synthetic_e2e.py
 ```
 
-覆盖范围：独立版 Antigravity 全链路截断与逐字节回滚、Orca 双库同步截断与回滚、队尾僵尸分片体检与清洗、历史中段 `continued-outside` 防误删锁、自动探测自检、Web API 与高亮/中译字段冒烟验证。
+上面的命令运行首版六组测试。要复查全部功能，请用 PowerShell 逐个启动测试进程。界面测试需要 Node.js 22+ 和 Chrome 或 Edge，也可用 `CHROME_BIN` 指定浏览器。
+
+```powershell
+Get-ChildItem tests/test_*.py | ForEach-Object {
+    python -I -B -X utf8 $_.FullName
+    if ($LASTEXITCODE) { throw $_.Name }
+}
+node --test tests/web.test.mjs tests/panel.test.mjs
+```
+
+测试使用模拟的 Codex 与模型接口，覆盖截断、分支、过期预览、双库恢复和发送确认。真实应用版本的兼容性仍需单独验证。
 
 ## 安全提醒
 
