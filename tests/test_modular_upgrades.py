@@ -197,8 +197,24 @@ class TestModularUpgrades(unittest.TestCase):
         codes = {it["code"] for it in health["issues"]}
         self.assertIn("failed_turns", codes)
         self.assertIn("orca_linked", codes)
+        orca_issue = next(it for it in health["issues"] if it["code"] == "orca_linked")
+        self.assertEqual(orca_issue["level"], "info")
+        self.assertFalse(health["ok"])
         self.assertEqual(health["stats"]["codex"]["backups_count"], 2)
         self.assertFalse(health["can_auto_clean_zombies"])
+
+        clean_fake = _FakeRpcServer(tid, fid, [{"id": "t-1", "status": "completed", "user": "hi", "assistant": "hello"}])
+        @contextmanager
+        def clean_conn():
+            yield clean_fake
+        clean_health = codex_engine.check_codex_health(
+            tid,
+            orca_links=[{"orca_session_id": data_sources.CODEX_SID, "orca_item_count": 10}],
+            connect_fn=clean_conn,
+        )
+        self.assertTrue(clean_health["ok"])
+        self.assertEqual([it["code"] for it in clean_health["issues"]], ["orca_linked"])
+        self.assertEqual(clean_health["issues"][0]["level"], "info")
 
     def test_03_orca_codex_journal_cutoff_and_restore_e2e(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

@@ -1105,13 +1105,13 @@ def _read_health(
     if orca_links:
         link_desc = "、".join(f"{x.get('orca_session_id', '')[:8]}({x.get('orca_item_count', 0)}项)" for x in orca_links[:3])
         issues.append({
-            "level": "warning",
+            "level": "info",
             "code": "orca_linked",
-            "message": f"该 Codex 会话同时挂在 Orca 里：{link_desc}。截断时建议同步清理 Orca 聊天流。",
+            "message": f"已关联 Orca 会话：{link_desc}。如需同步裁切 Orca 聊天流，请切到「Orca · Codex」同步视图并勾选「同步 Orca 聊天流」。",
         })
 
     return {
-        "ok": len(issues) == 0,
+        "ok": not any(it.get("level") in ("warning", "error") for it in issues),
         "issues": issues,
         "stats": {
             "codex": {

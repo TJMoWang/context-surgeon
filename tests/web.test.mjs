@@ -280,6 +280,54 @@ async function checkBatch() {
   check(state.deletedSnaps.length === 1 && state.deletedSnaps[0] === 'C:\\mock\\snap1', 'confirmed delete sent')
   check(document.querySelectorAll('button[data-delete-snap]').length === 0 && $('#toast').textContent.includes('已删除快照'), 'modal refreshed and toast shown')
   $('#closeSnapModal').click()
+
+  // Standalone Codex linked to Orca: info note does not show warning banner, one-click switch jumps to Orca · Codex
+  const prevFetch = window.fetch
+  const soloCodex = {
+    key: 'codex:0', source: 'codex', host: 'standalone', harness: 'codex', harness_label: 'Codex',
+    conv_id: 'mock-c0', title: 'Solo Codex', step_count: 1, linked_keys: ['orca:0'],
+    capabilities: { health: true, fork: true, sync_orca: false, snapshot_create: true, snapshot_list: true },
+  }
+  const hostCodex = {
+    key: 'orca:0', source: 'orca', host: 'orca', harness: 'codex', harness_label: 'Orca · Codex',
+    conv_id: 'mock-c0', title: 'Hosted Codex', step_count: 1, linked_keys: ['codex:0'],
+    capabilities: { health: true, fork: true, sync_orca: true, snapshot_create: true, snapshot_list: true },
+  }
+  window.fetch = async (route, opts) => {
+    const u = new URL(route, 'https://mock.invalid')
+    if (u.pathname === '/api/sessions') return { ok: true, json: async () => ({ ok: true, sessions: [soloCodex, hostCodex] }) }
+    if (u.pathname === '/api/session' && u.searchParams.get('key') === 'codex:0') {
+      return { ok: true, json: async () => ({
+        ok: true, session: soloCodex, timeline: { turns: turns.slice(0, 1) },
+        health: { ok: true, issues: [{ level: 'info', code: 'orca_linked', message: '已关联 Orca' }], stats: {} },
+      }) }
+    }
+    if (u.pathname === '/api/session' && u.searchParams.get('key') === 'orca:0') {
+      return { ok: true, json: async () => ({
+        ok: true, session: hostCodex, timeline: { turns: turns.slice(0, 1) },
+        health: { ok: true, issues: [], stats: {} },
+      }) }
+    }
+    return prevFetch(route, opts)
+  }
+  $('#btnRefresh').click()
+  await tick()
+  $('[data-src="codex"]').click()
+  await tick()
+  $('[data-key="codex:0"]').click()
+  await tick()
+  check(!$('#healthBannerArea').textContent.trim(), 'info orca_linked must not show warning banner')
+  check($('#btnSwitchLinked').style.display === 'inline-flex', 'switch button visible on linked standalone Codex')
+  check($('.session-header').scrollWidth <= $('.session-header').clientWidth + 1, 'no header overflow with switch button at ' + innerWidth)
+  $('#btnHealth').click()
+  await tick()
+  check($('#healthModalBody .banner.ok') && $('#healthModalBody .banner.info'), 'health modal shows ok and info banners')
+  const modalSwitch = $('#healthModalBody [data-switch-linked="orca:0"]')
+  check(Boolean(modalSwitch), 'health modal offers one-click Orca sync switch')
+  modalSwitch.click()
+  await tick()
+  check(!$('#healthModal').classList.contains('visible'), 'health modal closed after switching')
+  check($('#shBadge').textContent === 'Orca · Codex' && $('#btnSwitchLinked').style.display === 'none', 'switched to Orca sync view')
   return innerWidth
 }
 

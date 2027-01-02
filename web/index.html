@@ -184,6 +184,7 @@
       overflow-wrap: anywhere; line-height: 1.55;
     }
     .banner.error { border-color: var(--danger-border); background: var(--danger-soft); }
+    .banner.info { border-color: rgba(139, 92, 246, 0.45); background: var(--orca-soft); }
     .banner.ok { border-color: var(--ok); background: var(--ok-soft); }
 
     .turns-wrap { flex: 1; min-height: 160px; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
@@ -407,6 +408,7 @@
           <div class="sh-sub" id="shSub"></div>
         </div>
         <div class="sh-actions">
+          <button id="btnSwitchLinked" class="sm" style="display:none" title="切换到 Orca · Codex 同步视图（截断时可勾选同步清理 Orca 聊天流）">🔗 Orca 同步视图</button>
           <button id="btnOnlySafety" aria-pressed="false" class="sm">⚠ 仅看疑似拒答</button>
           <button id="btnAiBatch" class="sm" aria-live="polite">🤖 AI 软拒复检</button>
           <button id="btnHealth" class="sm">🩺 体检</button>
@@ -740,15 +742,36 @@
         }
       }
 
+      function getLinkedOrcaKey(session = currentData?.session) {
+        if (!session || !isCodexHarness(session) || session.host === 'orca') return '';
+        const links = Array.isArray(session.linked_keys) ? session.linked_keys : [];
+        return links.find(k => String(k).startsWith('orca:')) || '';
+      }
+
+      function switchToLinkedSession(targetKey) {
+        if (!targetKey) return;
+        if (srcFilter === 'codex') {
+          srcFilter = 'all';
+          $('#sourceTabs').querySelectorAll('.tab').forEach(t => {
+            const active = t.dataset.src === srcFilter;
+            t.classList.toggle('active', active);
+            t.setAttribute('aria-pressed', String(active));
+          });
+          renderSessions();
+        }
+        selectSession(targetKey);
+      }
+
       function renderHealthBanner(health) {
         const area = $('#healthBannerArea');
-        if (!health || health.ok) { area.innerHTML = ''; return; }
-        const first = health.issues[0]?.message || '检测到异常';
+        const actionable = (health?.issues || []).filter(it => it.level !== 'info');
+        if (!health || health.ok || !actionable.length) { area.innerHTML = ''; return; }
+        const first = actionable[0]?.message || '检测到异常';
         const btn = health.can_auto_clean_zombies
           ? `<button class="danger sm" id="bannerCleanBtn">🧹 一键除尸并重建分片</button>`
           : `<button class="sm" id="bannerDetailBtn">查看详情</button>`;
         area.innerHTML = `<div class="banner error">
-          <span>⚠ 健康提醒：${esc(first)}${health.issues.length > 1 ? `（共 ${health.issues.length} 项）` : ''}</span>
+          <span>⚠ 健康提醒：${esc(first)}${actionable.length > 1 ? `（共 ${actionable.length} 项）` : ''}</span>
           ${btn}
         </div>`;
         const cb = $('#bannerCleanBtn');
@@ -1024,6 +1047,10 @@
           $('#lblSyncOrca').style.display = caps.sync_orca ? 'inline-flex' : 'none';
           $('#lblCodexBackup').style.display = isCodex ? 'inline-flex' : 'none';
           $('#btnCodexFork').style.display = caps.fork ? 'inline-flex' : 'none';
+          const linkedOrcaKey = getLinkedOrcaKey(s);
+          const swBtn = $('#btnSwitchLinked');
+          swBtn.style.display = linkedOrcaKey ? 'inline-flex' : 'none';
+          swBtn.dataset.target = linkedOrcaKey;
           renderHealthBanner(data.health);
           renderTurns();
           requestAnimationFrame(() => {
@@ -1396,13 +1423,24 @@
             ? '✅ 全部通过：Codex 会话支持原地截断，无进行中目标，无失败或中断轮次。'
             : '✅ 全部通过：底库步数、metadata 索引、transcript 与 100KB 分片完全一致。';
           rows.push(`<div class="banner ok" style="margin:0"><span>${okMsg}</span></div>`);
-        } else {
-          for (const it of h.issues) {
-            rows.push(`<div class="banner ${it.level === 'error' ? 'error' : ''}" style="margin:0"><span>${it.level === 'error' ? '❌' : '⚠'} ${esc(it.message)}</span></div>`);
-          }
+        }
+        const linkedOrcaKey = getLinkedOrcaKey();
+        for (const it of (h.issues || [])) {
+          const cls = it.level === 'error' ? 'error' : (it.level === 'info' ? 'info' : '');
+          const icon = it.level === 'error' ? '❌' : (it.level === 'info' ? 'ℹ' : '⚠');
+          const action = (it.code === 'orca_linked' && linkedOrcaKey)
+            ? `<button class="sm" data-switch-linked="${esc(linkedOrcaKey)}">🔗 切到 Orca 同步视图</button>`
+            : '';
+          rows.push(`<div class="banner ${cls}" style="margin:0"><span>${icon} ${esc(it.message)}</span>${action}</div>`);
         }
         rows.push(`<pre class="log-box" style="max-height:240px">${esc(JSON.stringify(h.stats, null, 2))}</pre>`);
         body.innerHTML = rows.join('');
+        body.querySelectorAll('button[data-switch-linked]').forEach(btn => {
+          btn.onclick = () => {
+            closeDialog('healthModal');
+            switchToLinkedSession(btn.dataset.switchLinked);
+          };
+        });
         $('#btnCleanZombies').style.display = h.can_auto_clean_zombies ? 'inline-flex' : 'none';
         openDialog('healthModal');
       }
@@ -1727,6 +1765,7 @@
         renderTurns();
       };
       $('#btnHealth').onclick = openHealthModal;
+      $('#btnSwitchLinked').onclick = () => switchToLinkedSession($('#btnSwitchLinked').dataset.target);
       batchButton.onclick = () => activeJudge?.batch ? stopSemanticJudge(true) : runSemanticJudge();
       $('#toggleKey').onclick = () => setKeyVisible($('#judgeApiKey').type === 'password');
       $('#btnJudgeCfg').onclick = openJudgeModal;
