@@ -52,6 +52,7 @@ from engine.codex_engine import (  # noqa: E402
 )
 from engine.discovery import probe_live_status
 from engine.job_guard import BusyError, operation_lock, validate_options
+from engine.surgeon import delete_snapshot
 from engine.detectors import (  # noqa: E402
     get_judge_config,
     judge_turns_batch,
@@ -430,6 +431,9 @@ class SurgeonHandler(BaseHTTPRequestHandler):
                     self._send_json({"ok": True, "snapshot": snap})
                 except FileNotFoundError as fnf:
                     self._send_json({"ok": False, "error": str(fnf)}, status=404)
+            elif parsed.path == "/api/snapshot/delete":
+                target = str(body.get("snapshot_dir") or body.get("dir") or "")
+                self._send_json(delete_snapshot(target))
             elif parsed.path == "/api/judge/config":
                 try:
                     cfg = save_judge_config(body)

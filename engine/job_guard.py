@@ -93,6 +93,28 @@ def _inside(raw, root: Path) -> Path:
     return resolved
 
 
+def managed_snapshot_for_delete(folder: str) -> tuple[Path, dict]:
+    """Validate a disk snapshot directory strictly under SNAPSHOTS_DIR for deletion."""
+    if not isinstance(folder, str) or not folder.strip():
+        raise ValueError("快照路径无效")
+    raw = Path(folder)
+    if ".." in raw.parts or raw.is_symlink():
+        raise ValueError("快照路径越界")
+    root = SNAPSHOTS_DIR.resolve()
+    directory = _inside(folder, SNAPSHOTS_DIR)
+    if directory == root or directory.parent != root or directory.is_symlink():
+        raise ValueError("请选择快照保险箱中的具体快照目录")
+    if not directory.is_dir():
+        raise FileNotFoundError("快照不存在或已被删除")
+    manifest_path = _inside(directory / "SNAPSHOT.json", directory)
+    if not manifest_path.is_file() or manifest_path.is_symlink():
+        raise ValueError("快照缺少有效的 SNAPSHOT.json 清单")
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict) or data.get("source") not in ("antigravity", "orca"):
+        raise ValueError("快照来源无效")
+    return directory, data
+
+
 def managed_snapshot(folder: str, *, local_cli: bool = False) -> dict:
     """Web restores use listed folders. A local CLI can also select a moved backup."""
     if local_cli:

@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import nullcontext
+from contextlib import ExitStack, nullcontext
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
@@ -19,13 +19,15 @@ from engine.adapters.codex import CodexAdapter
 
 class CodexBackupIndexTests(unittest.TestCase):
     def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
         self.rpc = FakeCodexServer()
         self.tid = self.rpc.tid
-        sandbox = self.enterContext(tempfile.TemporaryDirectory(dir=sandbox_data.HOME))
-        self.enterContext(patch.object(ce, "_WRITE_EPOCH", Path(sandbox) / ".codex.epoch"))
-        self.enterContext(patch.object(ce, "_CODEX_LIST_CACHE", {"ts": None, "items": [], "generation": 0}))
-        self.enterContext(patch.object(ce, "_connect", return_value=nullcontext(self.rpc)))
-        self.enterContext(patch.object(ce.subprocess, "Popen", side_effect=AssertionError("unexpected process")))
+        sandbox = stack.enter_context(tempfile.TemporaryDirectory(dir=sandbox_data.HOME))
+        stack.enter_context(patch.object(ce, "_WRITE_EPOCH", Path(sandbox) / ".codex.epoch"))
+        stack.enter_context(patch.object(ce, "_CODEX_LIST_CACHE", {"ts": None, "items": [], "generation": 0}))
+        stack.enter_context(patch.object(ce, "_connect", return_value=nullcontext(self.rpc)))
+        stack.enter_context(patch.object(ce.subprocess, "Popen", side_effect=AssertionError("unexpected process")))
 
     def full_scans(self):
         return [p["archived"] for method, p in self.rpc.calls

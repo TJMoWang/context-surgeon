@@ -1325,7 +1325,10 @@
                     ${esc(sn.created_at)} · ${esc(sn.label)} · ${esc(sn.file_count)} 文件 · ${fmtBytes(sn.total_size)}
                   </div>
                 </div>
-                <button class="sm primary" data-restore="${esc(sn.dir)}" data-src="${esc(sn.source)}">↺ 时光倒流</button>
+                <div style="display:flex;gap:6px;flex-shrink:0">
+                  <button class="sm primary" data-restore="${esc(sn.dir)}" data-src="${esc(sn.source)}">↺ 时光倒流</button>
+                  <button class="sm danger" data-delete-snap="${esc(sn.dir)}" data-title="${esc(sn.title || sn.conv_id)}" data-meta="${esc(sn.created_at)} · ${esc(fmtBytes(sn.total_size))}">🗑 删除</button>
+                </div>
               </div>
             `;
           }).join('');
@@ -1351,6 +1354,30 @@
                 close_mode: $('#closeMode').value || 'auto',
                 auto_restart: $('#chkRestart').checked,
               });
+            };
+          });
+          $('#snapModalBody').querySelectorAll('button[data-delete-snap]').forEach(btn => {
+            btn.onclick = async () => {
+              const title = btn.dataset.title || '';
+              const meta = btn.dataset.meta || '';
+              if (!confirm(`确认永久删除这份快照？\n\n${title}\n${meta}\n\n删除后无法再通过此快照时光倒流。`)) return;
+              const row = btn.closest('.snap-row');
+              const buttons = row ? [...row.querySelectorAll('button')] : [btn];
+              const oldText = btn.textContent;
+              buttons.forEach(b => { b.disabled = true; });
+              btn.textContent = '删除中…';
+              try {
+                const res = await api('/api/snapshot/delete', {
+                  method: 'POST', headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ snapshot_dir: btn.dataset.deleteSnap }),
+                });
+                toast(`已删除快照，释放 ${fmtBytes(res.freed_bytes || 0)}`, 3500);
+                openSnapshotsModal(filterKey);
+              } catch (e) {
+                buttons.forEach(b => { b.disabled = false; });
+                btn.textContent = oldText;
+                toast('删除快照失败：' + e.message, 5000, true);
+              }
             };
           });
         } catch (e) {

@@ -14,6 +14,7 @@ from typing import Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
 from .config import CHUNK_SIZE, SNAPSHOTS_DIR
+from .job_guard import managed_snapshot_for_delete, operation_lock
 from .orca_journal import apply_orca_journal_cutoff, resolve_orca_agy_cutoff
 from .proto_wire import (
     extract_step_timestamp,
@@ -867,3 +868,27 @@ def restore_snapshot(snapshot_dir: str | Path, dry_run: bool = False) -> Dict:
                 c.close()
     result["quick_checks"] = checks
     return result
+
+
+def delete_snapshot(snapshot_dir: str | Path) -> Dict:
+    """Safely delete a managed Antigravity/Orca disk snapshot folder under SNAPSHOTS_DIR."""
+    directory, mf = managed_snapshot_for_delete(str(snapshot_dir))
+    with operation_lock(mf["source"]):
+        if not directory.is_dir():
+            raise FileNotFoundError("快照不存在或已被删除")
+        freed_bytes = 0
+        try:
+            for item in directory.rglob("*"):
+                if item.is_file() and not item.is_symlink():
+                    freed_bytes += item.stat().st_size
+        except OSError:
+            freed_bytes = int(mf.get("total_size") or 0)
+        shutil.rmtree(directory)
+    return {
+        "ok": True,
+        "deleted": True,
+        "id": mf.get("id", directory.name),
+        "dir": str(directory),
+        "source": mf["source"],
+        "freed_bytes": freed_bytes,
+    }

@@ -25,6 +25,7 @@ from engine.config import (  # noqa: E402
     get_python_exe,
 )
 from engine.job_guard import job_file, managed_snapshot, operation_lock, validate_options
+from engine.surgeon import delete_snapshot
 from engine.adapters import (  # noqa: E402
     create_snapshot as adapter_create_snapshot,
     find_session_by_key,
@@ -185,6 +186,9 @@ def main() -> None:
     p_mk.add_argument("--key", required=True)
     p_mk.add_argument("--label", default="manual")
 
+    p_rm = sub.add_parser("delete-snapshot")
+    p_rm.add_argument("--dir", required=True)
+
     p_job = sub.add_parser("launch-job")
     p_job.add_argument("--payload-json", required=True)
 
@@ -279,6 +283,8 @@ def main() -> None:
         elif args.cmd == "create-snapshot":
             snap = adapter_create_snapshot(args.key, label=args.label)
             out_json({"ok": True, "snapshot": snap})
+        elif args.cmd == "delete-snapshot":
+            out_json(delete_snapshot(args.dir))
         elif args.cmd == "launch-job":
             payload = json.loads(args.payload_json)
             out_json(launch_detached_job(payload, local_cli=True))

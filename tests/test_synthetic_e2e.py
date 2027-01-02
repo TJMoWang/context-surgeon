@@ -19,6 +19,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+from contextlib import ExitStack
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -689,7 +690,9 @@ server.main()
 
 class SyntheticE2ETests(unittest.TestCase):
     def setUp(self) -> None:
-        self.root = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="ctx_surgeon_synth_")))
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="ctx_surgeon_synth_")))
         self.assertEqual(cfg.ORCA_DATA_DIR, data_sources.ORCA)
         self.assertEqual(cfg.RUNTIME_CONFIG_PATH, data_sources.HOME / ".context-surgeon" / "runtime.json")
 

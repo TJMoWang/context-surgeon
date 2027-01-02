@@ -354,6 +354,40 @@ class RequestTests(unittest.TestCase):
                 self.assertEqual(probe.call_count, calls)
             scan.assert_not_called()
 
+    def test_delete_snapshot_confinement_lock_and_cleanup(self):
+        snaps = guard.SNAPSHOTS_DIR
+        snaps.mkdir(parents=True, exist_ok=True)
+        snap = snaps / "snap_del_test"
+        snap.mkdir()
+        payload = snap / "data.bin"
+        payload.write_bytes(b"x" * 128)
+        manifest = {"id": snap.name, "source": "antigravity", "total_size": 128}
+        (snap / "SNAPSHOT.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        no_manifest = snaps / "snap_no_manifest"
+        no_manifest.mkdir()
+        self.addCleanup(lambda: no_manifest.exists() and __import__("shutil").rmtree(no_manifest, ignore_errors=True))
+
+        for bad in (str(snaps), str(snaps / ".." / "escape"), str(no_manifest)):
+            status, _, _ = self.request("/api/snapshot/delete", json.dumps({"snapshot_dir": bad}))
+            self.assertEqual(status, 400, bad)
+        self.assertTrue(snap.is_dir())
+
+        with guard.operation_lock("antigravity"):
+            status, _, raw = self.request("/api/snapshot/delete", json.dumps({"snapshot_dir": str(snap)}))
+            self.assertEqual(status, 409, raw)
+        self.assertTrue(snap.is_dir())
+
+        status, _, raw = self.request("/api/snapshot/delete", json.dumps({"snapshot_dir": str(snap)}))
+        self.assertEqual(status, 200, raw)
+        data = json.loads(raw)
+        self.assertTrue(data["ok"] and data["deleted"])
+        self.assertGreater(data["freed_bytes"], 128)
+        self.assertFalse(snap.exists())
+
+        status, _, _ = self.request("/api/snapshot/delete", json.dumps({"snapshot_dir": str(snap)}))
+        self.assertEqual(status, 404)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

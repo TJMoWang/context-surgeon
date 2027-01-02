@@ -28,7 +28,11 @@ function mockApi() {
   }))
   const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
   const state = window.mock = {
-    delay, writes: 0, polls: 0, liveCalls: 0, live: {}, confirms: [], unexpected: [], reviews: [],
+    delay, writes: 0, polls: 0, liveCalls: 0, live: {}, confirms: [], unexpected: [], reviews: [], deletedSnaps: [],
+    snapshots: [
+      { dir: 'C:\\mock\\snap1', source: 'antigravity', title: 'Disk Snap', created_at: '2027-01-02 10:00:00', label: 'manual', file_count: 2, total_size: 2048 },
+      { kind: 'codex_branch', id: 'branch-1', title: 'Branch 1', created_at: '2027-01-02 10:01:00', model: 'mock', label: 'Codex 备份分支' },
+    ],
     endpoint: 'http://127.0.0.1:8080/v1',
     config: () => ({ enabled: true, base_url: state.endpoint, max_turns_batch: 10 }),
     judge: null,
@@ -69,6 +73,13 @@ function mockApi() {
         state.polls++
         result = { ok: false, phase: 'error', logs: ['mock failure'] }
         break
+      case '/api/snapshots': result = { snapshots: state.snapshots }; break
+      case '/api/snapshot/delete': {
+        state.deletedSnaps.push(body.snapshot_dir)
+        state.snapshots = state.snapshots.filter(s => s.dir !== body.snapshot_dir)
+        result = { ok: true, deleted: true, freed_bytes: 2048 }
+        break
+      }
       default: state.unexpected.push(route); throw Error('Blocked ' + route)
     }
     return { ok: true, json: async () => ({ ok: true, ...result }) }
@@ -253,6 +264,22 @@ async function checkBatch() {
   await state.delay(6100)
   check(state.liveCalls === before + 2 && $('#lblOrca').textContent.includes('(2)') && !state.unexpected.length,
     'resume one polling timer')
+
+  // Snapshot modal deletion: button only on disk snapshot rows, confirmed delete refreshes list
+  $('#btnSnapshots').click()
+  await tick()
+  const delBtns = document.querySelectorAll('button[data-delete-snap]')
+  check(delBtns.length === 1 && delBtns[0].dataset.deleteSnap === 'C:\\mock\\snap1', 'delete button only on disk snapshot')
+  state.allow = false
+  delBtns[0].click()
+  await tick()
+  check(state.deletedSnaps.length === 0, 'cancel delete keeps snapshot')
+  state.allow = true
+  delBtns[0].click()
+  await tick()
+  check(state.deletedSnaps.length === 1 && state.deletedSnaps[0] === 'C:\\mock\\snap1', 'confirmed delete sent')
+  check(document.querySelectorAll('button[data-delete-snap]').length === 0 && $('#toast').textContent.includes('已删除快照'), 'modal refreshed and toast shown')
+  $('#closeSnapModal').click()
   return innerWidth
 }
 
